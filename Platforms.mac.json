@@ -157,6 +157,15 @@
       "ExeLocationDefault": [
         "/Applications/Riot Client.app/Contents/MacOS/RiotClientServices"
       ]
+    },
+    "Telegram Desktop": {
+      "_note": "tdata is expected to match the verified Windows entry. UNVERIFIED: the bundle name, and whether the Mac App Store build is sandboxed elsewhere. The Mac App Store 'Telegram' is a separate Swift client with a different store and is not covered. Needs a Mac.",
+      "ExeLocationDefault": [
+        "/Applications/Telegram.app/Contents/MacOS/Telegram"
+      ],
+      "LoginFiles": {
+        "%UserProfile%/Library/Application Support/Telegram Desktop/tdata/key_datas": "tdata/key_datas"
+      }
     }
   },
   "Version": "4.0.9"
