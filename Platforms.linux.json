@@ -288,6 +288,26 @@
       "ExeLocationDefault": [
         "%UserProfile%/.var/app/com.nvidia.geforcenow/"
       ]
+    },
+    "Telegram Desktop": {
+      "_note": "tdata is expected to match the verified Windows entry: key_datas, the 16-hex account folders and their 's' files, with media cache in user_data. UNVERIFIED: no Linux install was tested, and the process name differs between the official build (Telegram) and distro packages (telegram-desktop).",
+      "ExeLocationDefault": [
+        "/usr/bin/telegram-desktop"
+      ],
+      "LoginFiles": {
+        "%UserProfile%/.local/share/TelegramDesktop/tdata/key_datas": "tdata/key_datas",
+        "%UserProfile%/.local/share/TelegramDesktop/tdata/????????????????s": "tdata/",
+        "%UserProfile%/.local/share/TelegramDesktop/tdata/????????????????": "tdata/"
+      }
+    },
+    "Telegram Desktop (Flatpak)": {
+      "_note": "Flathub org.telegram.desktop, the native layout re-rooted. UNVERIFIED: state layout not inspected.",
+      "ExeLocationDefault": [
+        "%UserProfile%/.var/app/org.telegram.desktop/"
+      ],
+      "LoginFiles": {
+        "%UserProfile%/.var/app/org.telegram.desktop/data/TelegramDesktop/tdata/key_datas": "tdata/key_datas"
+      }
     }
   },
   "Version": "4.0.9"
