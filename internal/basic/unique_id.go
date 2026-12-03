@@ -56,6 +56,10 @@ func ReadUniqueID(platformKey string, d platform.Descriptor, platformFolder stri
 		id, err := uniqueFromLevelDB(d, platformFolder, ctx)
 		logUniqueIDResult(platformKey, method, id, err)
 		return id, err
+	case "YAML_SELECT":
+		id, err := uniqueFromYAMLSelect(d, platformFolder, ctx)
+		logUniqueIDResult(platformKey, method, id, err)
+		return id, err
 	case "STEAM":
 		return "", fmt.Errorf("STEAM unique id: use Steam service")
 	default:
@@ -88,6 +92,27 @@ func uniqueFromLevelDB(d platform.Descriptor, platformFolder string, ctx platfor
 		slog.Debug("unique id leveldb resolve", "ref", ref, "parseErr", err)
 	}
 	return resolveLevelDBReference(ref, ctx)
+}
+
+// uniqueFromYAMLSelect resolves YAML_SELECT::<file>::<path>[|transforms]. An
+// empty result is an error so a signed-out launcher is never saved as an account.
+func uniqueFromYAMLSelect(d platform.Descriptor, platformFolder string, ctx platform.PathTokenContext) (string, error) {
+	raw := strings.TrimSpace(d.UniqueIdFile)
+	if !isYAMLSelect(raw) {
+		return "", fmt.Errorf("YAML_SELECT unique id requires a YAML_SELECT:: reference")
+	}
+	query, err := parseYAMLSelect(raw)
+	if err != nil {
+		return "", err
+	}
+	id, err := selectYAMLValue(query, expandPlatformPath(query.filePath, platformFolder, ctx))
+	if err != nil {
+		return "", fmt.Errorf("read unique id: %w", err)
+	}
+	if id == "" {
+		return "", fmt.Errorf("read unique id: value is empty")
+	}
+	return id, nil
 }
 
 func logUniqueIDResult(platformKey, method, id string, err error) {

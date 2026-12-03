@@ -179,6 +179,9 @@ func platformProfileImageSourceFromSavedAccount(platformKey, accountName string)
 }
 
 func descriptorBuiltInProfileSource(d platform.Descriptor, folder string, ctx platform.PathTokenContext, vars map[string]string, accountCacheRoot string, saved bool) profileImageSource {
+	if referencesEmptyDescriptorVariable(d.Extras.BuiltInProfileImageFile, vars) {
+		return profileImageSource{}
+	}
 	p := builtInPatternPath(d, folder, ctx, d.Extras.BuiltInProfileImageFile, vars, accountCacheRoot, saved)
 	p = strings.TrimSpace(p)
 	if p == "" {
@@ -261,4 +264,15 @@ func nonGlobPrefix(path string) string {
 		return prefix
 	}
 	return filepath.Dir(prefix)
+}
+
+// referencesEmptyDescriptorVariable reports whether pattern uses a %variable%
+// that resolved empty: the result would be a half-built path or URL.
+func referencesEmptyDescriptorVariable(pattern string, vars map[string]string) bool {
+	for name, value := range vars {
+		if strings.TrimSpace(value) == "" && strings.Contains(pattern, "%"+name+"%") {
+			return true
+		}
+	}
+	return false
 }

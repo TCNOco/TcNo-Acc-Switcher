@@ -42,10 +42,22 @@ func resolveDescriptorVariables(d platform.Descriptor, folder string, ctx platfo
 				continue
 			}
 		}
+		if isDescriptorSelector(v) {
+			out[name] = resolveDescriptorValue(d, v, folder, ctx, out, accountCacheRoot, saved)
+			descriptorVarsLog().Debug("resolved variable via selector", "name", name, "saved", saved, "valuePreview", previewLevelDBValue(out[name]))
+			continue
+		}
 		out[name] = strings.TrimSpace(applyVariableTransformPipeline(expandDescriptorVariables(expandPlatformPath(v, folder, ctx), out)))
 		descriptorVarsLog().Debug("resolved variable via template", "name", name, "valuePreview", previewLevelDBValue(out[name]))
 	}
 	return out
+}
+
+// isDescriptorSelector reports values that read data (rather than build a
+// path/URL template) and so must go through resolveDescriptorValue.
+func isDescriptorSelector(v string) bool {
+	v = strings.TrimSpace(v)
+	return isYAMLSelect(v) || isRiotClientAPI(v)
 }
 
 func expandDescriptorVariables(s string, vars map[string]string) string {
@@ -93,6 +105,37 @@ func resolveDescriptorValue(d platform.Descriptor, raw, folder string, ctx platf
 			return ""
 		}
 		return strings.TrimSpace(applyVariableTransformPipeline(resolved))
+	}
+	if isYAMLSelect(v) {
+		query, err := parseYAMLSelect(v)
+		if err != nil {
+			return ""
+		}
+		path := expandPlatformPath(query.filePath, folder, ctx)
+		if saved {
+			path = mapLivePathToSavedPath(d, folder, ctx, path, accountCacheRoot)
+			if strings.TrimSpace(path) == "" {
+				return ""
+			}
+		}
+		resolved, err := selectYAMLValue(query, path)
+		if err != nil {
+			descriptorVarsLog().Debug("resolve descriptor YAML value failed", "saved", saved, "err", err)
+			return ""
+		}
+		return resolved
+	}
+	if isRiotClientAPI(v) {
+		if saved {
+			// Live-only: a saved account has no running client to ask.
+			return ""
+		}
+		resolved, err := resolveRiotClientAPIValue(v, folder, ctx)
+		if err != nil {
+			descriptorVarsLog().Debug("resolve descriptor Riot Client API value failed", "err", err)
+			return ""
+		}
+		return resolved
 	}
 	if resolved, handled, err := resolveLatestModifiedFileValue(v, folder, ctx); handled {
 		if err != nil {

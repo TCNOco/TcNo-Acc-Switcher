@@ -378,6 +378,11 @@ func applyOneTransform(input string, expr string) string {
 			return input
 		}
 		return substringArg(input, strings.TrimSpace(args[0]))
+	case "jwtclaim":
+		if len(args) != 1 {
+			return input
+		}
+		return jwtClaim(input, unquoteArg(args[0]))
 	default:
 		return input
 	}

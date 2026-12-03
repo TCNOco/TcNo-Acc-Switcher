@@ -287,29 +287,39 @@
       "GetPathFromShortcutNamed": "VALORANT|League of Legends|Legends of Runeterra",
       "ExesToEnd": [
         "LeagueClient.exe",
+        "LeagueClientUx.exe",
+        "LeagueClientUxRender.exe",
+        "League of Legends.exe",
         "LoR.exe",
         "VALORANT.exe",
+        "VALORANT-Win64-Shipping.exe",
         "RiotClientServices.exe",
         "RiotClientUx.exe",
-        "RiotClientUxRender.exe"
+        "RiotClientUxRender.exe",
+        "RiotClientCrashHandler.exe"
       ],
       "PathListToClear": [ "SAME_AS_LOGIN_FILES" ],
       "LoginFiles": {
-        "%LocalAppData%\\Riot Games\\Riot Client\\Data\\Cookies\\": "Cookies",
-        "%LocalAppData%\\Riot Games\\Riot Client\\Data\\Sessions\\": "Sessions",
-        "%LocalAppData%\\Riot Games\\Riot Client\\Data": "RiotClientPrivateSettings.yaml",
-        "%LocalAppData%\\Riot Games\\Riot Client\\Config": "RiotClientSettings.yaml",
-        "%LocalAppData%\\Riot Games\\Riot Client\\TcNoAccSwitcher-ID.instance": "TcNoAccSwitcher-ID.instance"
+        "%LocalAppData%\\Riot Games\\Riot Client\\Data\\RiotGamesPrivateSettings.yaml": "Data\\RiotGamesPrivateSettings.yaml",
+        "%LocalAppData%\\Riot Games\\Riot Client\\Data\\RiotClientPrivateSettings.yaml": "Data\\RiotClientPrivateSettings.yaml",
+        "%LocalAppData%\\Riot Games\\Riot Client\\Data\\Cookies\\": "Data\\Cookies",
+        "%LocalAppData%\\Riot Games\\Riot Client\\Data\\Sessions\\": "Data\\Sessions",
+        "%LocalAppData%\\Riot Games\\Riot Client\\Config\\RiotClientSettings.yaml": "Config\\RiotClientSettings.yaml"
       },
       "Extras": {
         "ShortcutFolders": [
           "%StartMenuProgramData%\\Riot Games\\"
         ],
         "ShortcutIgnore": [ "Riot Client" ],
-        "ShortcutIncludeMainExe": false
+        "ShortcutIncludeMainExe": false,
+        "BuiltInUsernameFile": "YAML_SELECT::%LocalAppData%\\Riot Games\\Riot Client\\Data\\Riot*PrivateSettings.yaml::psl.authorization.riot-client.id_token|jwtClaim('{acct.game_name}#{acct.tag_line}')",
+        "BuiltInProfileImageFile": "https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/%riotprofileicon%.jpg",
+        "variables": {
+          "riotprofileicon": "RIOT_CLIENT_API::%LocalAppData%\\Riot Games\\Riot Client\\Config\\lockfile::/chat/v1/me::icon"
+        }
       },
-      "UniqueIdFile": "%LocalAppData%\\Riot Games\\Riot Client\\TcNoAccSwitcher-ID.instance",
-      "UniqueIdMethod": "CREATE_ID_FILE"
+      "UniqueIdFile": "YAML_SELECT::%LocalAppData%\\Riot Games\\Riot Client\\Data\\Riot*PrivateSettings.yaml::psl.authorization.riot-client.id_token|jwtClaim(sub)",
+      "UniqueIdMethod": "YAML_SELECT"
     },
     "Origin": {
       "Identifiers": [ "o", "origin" ],
