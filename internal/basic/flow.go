@@ -41,6 +41,7 @@ const (
 )
 
 func PrepareFlow(deps FlowDeps, platformKey string) (FlowContext, error) {
+	migrateLegacyAccountLayouts(platformKey)
 	d, _, err := readDescriptor(platformKey)
 	if err != nil {
 		return FlowContext{}, err

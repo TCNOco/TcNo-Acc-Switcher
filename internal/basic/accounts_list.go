@@ -52,6 +52,7 @@ func (b *BasicService) buildAccountListContext(platformKey string) (*accountList
 	if platformKey == "" {
 		return nil, nil
 	}
+	migrateLegacyAccountLayouts(platformKey)
 	idf, err := readIdsFile(platformKey)
 	if err != nil {
 		return nil, err
