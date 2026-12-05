@@ -20,6 +20,23 @@ func credentialSessionTestFiles() map[string][]byte {
 	return map[string][]byte{"access-token-prod.dpapi": {1}, "auth.json": []byte("{}")}
 }
 
+// credentialSessionFallbackTestDocument is a synthetic auth.json whose sealed
+// token value is the base64 of the word "sealed".
+const credentialSessionFallbackTestDocument = `{"prod":{"encrypted_tokens":{"scheme":"dpapi","v":1,"data":"c2VhbGVk"}}}`
+
+func credentialSessionFallbackTestConfig() credentialSessionConfig {
+	cfg := credentialSessionTestConfig()
+	cfg.fallbackFile = "auth.json"
+	cfg.fallbackPath = "prod.encrypted_tokens.data"
+	return cfg
+}
+
+func credentialSessionFallbackTestFiles() map[string][]byte {
+	files := credentialSessionTestFiles()
+	files["auth.json"] = []byte(credentialSessionFallbackTestDocument)
+	return files
+}
+
 func TestValidateCredentialSessionAccountID(t *testing.T) {
 	for _, tc := range []struct {
 		name, id, want string
@@ -179,13 +196,43 @@ func TestCredentialSessionConfiguration(t *testing.T) {
 	if cfg.idFile != "access-token-prod.dpapi" || cfg.idPath != "account_id" || cfg.snapshotFile != "saved-session.dpapi" || cfg.target != "credentials.example.test" || cfg.recoveryCopies != 3 || cfg.platformKey != "Example" {
 		t.Fatalf("configuration = %#v", cfg)
 	}
+	if cfg.fallbackFile != "" || cfg.fallbackPath != "" {
+		t.Fatalf("fallback enabled without a selector: file %q, path %q", cfg.fallbackFile, cfg.fallbackPath)
+	}
 	fc.Descriptor.Extras.CredentialSession.JSONFiles[0] = "changed.json"
 	if cfg.jsonFiles[0] != "auth.json" {
 		t.Fatal("configuration aliases the descriptor JSON file slice")
 	}
 }
 
+func TestCredentialSessionConfigurationFallbackSelector(t *testing.T) {
+	for _, tc := range []struct {
+		name, selector, wantFile, wantPath string
+	}{
+		{name: "file and path", selector: "auth.json::prod.encrypted_tokens.data", wantFile: "auth.json", wantPath: "prod.encrypted_tokens.data"},
+		{name: "surrounding whitespace", selector: " \tauth.json::prod.encrypted_tokens.data \n", wantFile: "auth.json", wantPath: "prod.encrypted_tokens.data"},
+		{name: "first separator only", selector: "auth.json::a::b", wantFile: "auth.json", wantPath: "a::b"},
+		{name: "empty", selector: ""},
+		{name: "whitespace only", selector: " \t "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fc := credentialSessionTestFlow()
+			fc.Descriptor.Extras.CredentialSession.FallbackTokenSelector = tc.selector
+			cfg, err := credentialSessionConfiguration(fc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if cfg.fallbackFile != tc.wantFile || cfg.fallbackPath != tc.wantPath {
+				t.Fatalf("fallback = file %q, path %q; want file %q, path %q", cfg.fallbackFile, cfg.fallbackPath, tc.wantFile, tc.wantPath)
+			}
+		})
+	}
+}
+
 func TestCredentialSessionConfigurationRejectsInvalidDescriptors(t *testing.T) {
+	fallback := func(selector string) func(*FlowContext) {
+		return func(fc *FlowContext) { fc.Descriptor.Extras.CredentialSession.FallbackTokenSelector = selector }
+	}
 	for _, tc := range []struct {
 		name   string
 		change func(*FlowContext)
@@ -202,12 +249,54 @@ func TestCredentialSessionConfigurationRejectsInvalidDescriptors(t *testing.T) {
 		{name: "unsafe snapshot filename", change: func(fc *FlowContext) { fc.Descriptor.Extras.CredentialSession.SnapshotFile = "../snapshot" }},
 		{name: "unsafe required JSON filename", change: func(fc *FlowContext) { fc.Descriptor.Extras.CredentialSession.JSONFiles = []string{"NUL.json"} }},
 		{name: "excessive recovery copies", change: func(fc *FlowContext) { fc.Descriptor.Extras.CredentialSession.RecoveryCopies = 21 }},
+		{name: "fallback selector without separator", change: fallback("auth.json")},
+		{name: "fallback selector without file", change: fallback("::prod.encrypted_tokens.data")},
+		{name: "fallback selector without path", change: fallback("auth.json::")},
+		{name: "fallback selector with blank path", change: fallback("auth.json::   ")},
+		{name: "fallback selector traversing", change: fallback("../auth.json::prod.encrypted_tokens.data")},
+		{name: "fallback selector in subdirectory", change: fallback(`sub\auth.json::prod.encrypted_tokens.data`)},
+		{name: "fallback selector with reserved name", change: fallback("NUL.json::prod.encrypted_tokens.data")},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			fc := credentialSessionTestFlow()
 			tc.change(&fc)
 			if _, err := credentialSessionConfiguration(fc); err == nil {
 				t.Fatal("invalid descriptor accepted")
+			}
+		})
+	}
+}
+
+func TestCredentialSessionFallbackPresent(t *testing.T) {
+	document := func(content string) map[string][]byte {
+		files := credentialSessionTestFiles()
+		files["auth.json"] = []byte(content)
+		return files
+	}
+	withoutFile := credentialSessionTestFiles()
+	delete(withoutFile, "auth.json")
+	for _, tc := range []struct {
+		name  string
+		cfg   credentialSessionConfig
+		files map[string][]byte
+		want  bool
+	}{
+		{name: "sealed token", cfg: credentialSessionFallbackTestConfig(), files: credentialSessionFallbackTestFiles(), want: true},
+		{name: "sealed token after BOM", cfg: credentialSessionFallbackTestConfig(), files: document("\xef\xbb\xbf" + credentialSessionFallbackTestDocument), want: true},
+		{name: "missing key", cfg: credentialSessionFallbackTestConfig(), files: document(`{"prod":{}}`)},
+		{name: "empty string", cfg: credentialSessionFallbackTestConfig(), files: document(`{"prod":{"encrypted_tokens":{"data":""}}}`)},
+		{name: "whitespace string", cfg: credentialSessionFallbackTestConfig(), files: document(`{"prod":{"encrypted_tokens":{"data":" \t "}}}`)},
+		{name: "number", cfg: credentialSessionFallbackTestConfig(), files: document(`{"prod":{"encrypted_tokens":{"data":7}}}`)},
+		{name: "object", cfg: credentialSessionFallbackTestConfig(), files: document(`{"prod":{"encrypted_tokens":{"data":{"value":"c2VhbGVk"}}}}`)},
+		{name: "null", cfg: credentialSessionFallbackTestConfig(), files: document(`{"prod":{"encrypted_tokens":{"data":null}}}`)},
+		{name: "invalid JSON", cfg: credentialSessionFallbackTestConfig(), files: document("{")},
+		{name: "file absent", cfg: credentialSessionFallbackTestConfig(), files: withoutFile},
+		{name: "nil files", cfg: credentialSessionFallbackTestConfig(), files: nil},
+		{name: "fallback not configured", cfg: credentialSessionTestConfig(), files: credentialSessionFallbackTestFiles()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := credentialSessionFallbackPresent(tc.cfg, tc.files); got != tc.want {
+				t.Fatalf("fallback present = %v, want %v", got, tc.want)
 			}
 		})
 	}

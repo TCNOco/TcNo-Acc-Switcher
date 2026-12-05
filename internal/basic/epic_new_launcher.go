@@ -25,6 +25,7 @@ import (
 
 const (
 	credentialSessionVersion         = 1
+	credentialSessionFallbackVersion = 2
 	credentialSessionMaxFiles        = 128
 	credentialSessionMaxFileSize     = 4 << 20
 	credentialSessionMaxTotalSize    = 16 << 20
@@ -38,6 +39,8 @@ type credentialSessionConfig struct {
 	idFile         string
 	idPath         string
 	jsonFiles      []string
+	fallbackFile   string
+	fallbackPath   string
 	recoveryCopies int
 	platformKey    string
 	flow           FlowContext
@@ -55,7 +58,7 @@ type credentialSessionCredential struct {
 type credentialSessionSnapshot struct {
 	Version    int                         `json:"version"`
 	UniqueID   string                      `json:"uniqueId"`
-	Credential credentialSessionCredential `json:"credential"`
+	Credential credentialSessionCredential `json:"credential,omitzero"`
 	AuthFiles  map[string][]byte           `json:"authFiles"`
 }
 
@@ -106,6 +109,15 @@ func credentialSessionConfiguration(fc FlowContext) (credentialSessionConfig, er
 		if !validCredentialSessionFileName(name) {
 			return cfg, errors.New("invalid required JSON filename")
 		}
+	}
+	if selector := strings.TrimSpace(settings.FallbackTokenSelector); selector != "" {
+		file, path, found := strings.Cut(selector, "::")
+		path = strings.TrimSpace(path)
+		if !found || !validCredentialSessionFileName(file) || path == "" {
+			return cfg, errors.New("invalid credential session fallback token selector")
+		}
+		cfg.fallbackFile = file
+		cfg.fallbackPath = path
 	}
 	cfg.target = strings.TrimSpace(settings.Target)
 	cfg.snapshotFile = settings.SnapshotFile
@@ -298,6 +310,20 @@ func validateCredentialSessionAccountID(id string) (string, error) {
 	return id, nil
 }
 
+// credentialSessionFallbackPresent reports whether the configured fallback file
+// holds a sealed session token. The token itself is neither returned nor decrypted.
+func credentialSessionFallbackPresent(cfg credentialSessionConfig, files map[string][]byte) bool {
+	if cfg.fallbackFile == "" || cfg.fallbackPath == "" {
+		return false
+	}
+	data, ok := files[cfg.fallbackFile]
+	if !ok {
+		return false
+	}
+	_, err := selectDescriptorJSON(bytes.TrimPrefix(data, []byte{0xef, 0xbb, 0xbf}), cfg.fallbackPath)
+	return err == nil
+}
+
 func snapshotCredential(credential winutil.Credential) credentialSessionCredential {
 	return credentialSessionCredential{credential.TargetName, credential.UserName, credential.TargetAlias, credential.Comment, credential.Persist, append([]byte(nil), credential.Blob...)}
 }
@@ -306,23 +332,42 @@ func (snapshot credentialSessionCredential) native() winutil.Credential {
 	return winutil.Credential{TargetName: snapshot.TargetName, UserName: snapshot.UserName, TargetAlias: snapshot.TargetAlias, Comment: snapshot.Comment, Persist: snapshot.Persist, Blob: append([]byte(nil), snapshot.Blob...)}
 }
 
+// empty reports whether the snapshot carries no launcher credential, which is
+// only valid for credentialSessionFallbackVersion snapshots.
+func (snapshot credentialSessionCredential) empty() bool {
+	return snapshot.TargetName == "" && len(snapshot.Blob) == 0
+}
+
 func captureCredentialSession(cfg credentialSessionConfig) (*credentialSessionSnapshot, error) {
 	credential, err := winutil.ReadCredential(cfg.target)
-	if err != nil {
+	noCredential := errors.Is(err, winutil.ErrCredentialNotFound)
+	if err != nil && !noCredential {
 		return nil, fmt.Errorf("read launcher credential: %w", err)
 	}
 	defer clear(credential.Blob)
-	if err := validateSessionCredential(cfg.target, &credential); err != nil {
-		return nil, err
+	if !noCredential {
+		if err := validateSessionCredential(cfg.target, &credential); err != nil {
+			return nil, err
+		}
 	}
 	files, err := readCredentialSessionFiles(cfg, false)
 	if err != nil {
 		return nil, err
 	}
+	// The sealed token is checked before the identity is decrypted so that a
+	// signed-out launcher gets the actionable message, not an identity error.
+	if noCredential && !credentialSessionFallbackPresent(cfg, files) {
+		wipeCredentialSessionFiles(files)
+		return nil, errors.New("the launcher has no saved session; open it, sign in, close it, then use Save current")
+	}
 	id, err := credentialSessionAccountID(cfg, files)
 	if err != nil {
 		wipeCredentialSessionFiles(files)
 		return nil, err
+	}
+	if noCredential {
+		// Credential stays the zero value so that its JSON key is omitted.
+		return &credentialSessionSnapshot{Version: credentialSessionFallbackVersion, UniqueID: id, AuthFiles: files}, nil
 	}
 	return &credentialSessionSnapshot{credentialSessionVersion, id, snapshotCredential(credential), files}, nil
 }
@@ -410,6 +455,9 @@ func prepareCredentialSessionRestore(fc FlowContext, accountName, expectedID str
 		return reject(err)
 	}
 	apply := func() error {
+		if snapshot.Credential.empty() {
+			return changeCredentialSession(cfg, nil, snapshot.AuthFiles)
+		}
 		credential := snapshot.Credential.native()
 		defer clear(credential.Blob)
 		return changeCredentialSession(cfg, &credential, snapshot.AuthFiles)
@@ -418,16 +466,26 @@ func prepareCredentialSessionRestore(fc FlowContext, accountName, expectedID str
 }
 
 func validateCredentialSessionSnapshot(cfg credentialSessionConfig, snapshot *credentialSessionSnapshot, expectedID string, readID func(credentialSessionConfig, map[string][]byte) (string, error)) error {
-	if snapshot == nil || strings.TrimSpace(expectedID) == "" || snapshot.Version != credentialSessionVersion || !strings.EqualFold(snapshot.UniqueID, strings.TrimSpace(expectedID)) {
+	if snapshot == nil || strings.TrimSpace(expectedID) == "" || (snapshot.Version != credentialSessionVersion && snapshot.Version != credentialSessionFallbackVersion) || !strings.EqualFold(snapshot.UniqueID, strings.TrimSpace(expectedID)) {
 		return errors.New("saved session does not match the selected account or supported version")
 	}
-	credential := snapshot.Credential.native()
-	defer clear(credential.Blob)
-	if err := validateSessionCredential(cfg.target, &credential); err != nil {
-		return err
+	fallback := snapshot.Version == credentialSessionFallbackVersion
+	if fallback {
+		if !snapshot.Credential.empty() {
+			return errors.New("saved session version does not allow a launcher credential")
+		}
+	} else {
+		credential := snapshot.Credential.native()
+		defer clear(credential.Blob)
+		if err := validateSessionCredential(cfg.target, &credential); err != nil {
+			return err
+		}
 	}
 	if err := validateCredentialSessionFiles(cfg, snapshot.AuthFiles, true); err != nil {
 		return err
+	}
+	if fallback && !credentialSessionFallbackPresent(cfg, snapshot.AuthFiles) {
+		return errors.New("saved session has neither a launcher credential nor a sealed launcher token")
 	}
 	id, err := readID(cfg, snapshot.AuthFiles)
 	if err != nil {
