@@ -56,6 +56,9 @@ func TestShippedEpicCredentialSessionCatalogUpgrade(t *testing.T) {
 	if epic.Extras.CredentialSession == nil || epic.UniqueIdMethod != "DPAPI_JSON_SELECT" {
 		t.Fatal("updated Epic catalog does not select credential sessions")
 	}
+	if got := epic.Extras.CredentialSession.FallbackTokenSelector; got != "auth.json::prod.encrypted_tokens.data" {
+		t.Fatalf("Epic catalog fallback token selector = %q, want %q", got, "auth.json::prod.encrypted_tokens.data")
+	}
 	legacy, err := ParseDescriptor(raw, "Epic Games (Legacy)")
 	if err != nil {
 		t.Fatal(err)

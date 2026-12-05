@@ -214,6 +214,144 @@ func TestCredentialSessionSnapshotRejectsBeforeIdentityRead(t *testing.T) {
 	}
 }
 
+// credentialSessionVersionOneFixture repeats the saved-session bytes used by
+// TestCredentialSessionSnapshotVersionOneCompatibility. All values are synthetic.
+const credentialSessionVersionOneFixture = `{"version":1,"uniqueId":"abc123-456","credential":{"targetName":"credentials.example.test","userName":"credentials","targetAlias":"alias","comment":"comment","persist":2,"blob":"AQID"},"authFiles":{"access-token-prod.dpapi":"AQ==","auth.json":"e30="}}`
+
+func credentialSessionFallbackTestSnapshot() *credentialSessionSnapshot {
+	return &credentialSessionSnapshot{
+		Version: credentialSessionFallbackVersion, UniqueID: "account-one",
+		AuthFiles: credentialSessionFallbackTestFiles(),
+	}
+}
+
+func TestCredentialSessionFallbackSnapshotAccepted(t *testing.T) {
+	cfg := credentialSessionFallbackTestConfig()
+	cfg.target = "credentials.example.test"
+	reads := 0
+	err := validateCredentialSessionSnapshot(cfg, credentialSessionFallbackTestSnapshot(), "account-one", func(credentialSessionConfig, map[string][]byte) (string, error) {
+		reads++
+		return "account-one", nil
+	})
+	if err != nil || reads != 1 {
+		t.Fatalf("version-two validation error=%v identity reads=%d", err, reads)
+	}
+}
+
+func TestCredentialSessionFallbackSnapshotRejectsBeforeIdentityRead(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		change     func(*credentialSessionSnapshot)
+		noFallback bool
+	}{
+		{name: "carries a valid credential", change: func(s *credentialSessionSnapshot) { s.Credential = credentialSessionTestSnapshot().Credential }},
+		{name: "carries only a credential blob", change: func(s *credentialSessionSnapshot) { s.Credential.Blob = []byte{1} }},
+		{name: "carries only a credential target", change: func(s *credentialSessionSnapshot) { s.Credential.TargetName = "credentials.example.test" }},
+		{name: "no sealed token", change: func(s *credentialSessionSnapshot) { s.AuthFiles = credentialSessionTestFiles() }},
+		{name: "empty sealed token", change: func(s *credentialSessionSnapshot) {
+			s.AuthFiles["auth.json"] = []byte(`{"prod":{"encrypted_tokens":{"data":""}}}`)
+		}},
+		{name: "fallback not configured", noFallback: true},
+		{name: "missing identity file", change: func(s *credentialSessionSnapshot) { delete(s.AuthFiles, "access-token-prod.dpapi") }},
+		{name: "version three", change: func(s *credentialSessionSnapshot) { s.Version = 3 }},
+		{name: "version zero", change: func(s *credentialSessionSnapshot) { s.Version = 0 }},
+		{name: "version one without credential", change: func(s *credentialSessionSnapshot) { s.Version = credentialSessionVersion }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := credentialSessionFallbackTestConfig()
+			if tc.noFallback {
+				cfg = credentialSessionTestConfig()
+			}
+			cfg.target = "credentials.example.test"
+			snapshot := credentialSessionFallbackTestSnapshot()
+			if tc.change != nil {
+				tc.change(snapshot)
+			}
+			reads := 0
+			err := validateCredentialSessionSnapshot(cfg, snapshot, "account-one", func(credentialSessionConfig, map[string][]byte) (string, error) {
+				reads++
+				return "account-one", nil
+			})
+			if err == nil || reads != 0 {
+				t.Fatalf("invalid snapshot error=%v identity reads=%d", err, reads)
+			}
+		})
+	}
+}
+
+func TestCredentialSessionSnapshotJSONShape(t *testing.T) {
+	t.Run("version two omits the credential", func(t *testing.T) {
+		data, err := json.Marshal(credentialSessionFallbackTestSnapshot())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var keys map[string]json.RawMessage
+		if err := json.Unmarshal(data, &keys); err != nil {
+			t.Fatal(err)
+		}
+		for _, key := range []string{"version", "uniqueId", "authFiles"} {
+			if _, ok := keys[key]; !ok {
+				t.Errorf("version-two snapshot lacks key %q", key)
+			}
+		}
+		if _, ok := keys["credential"]; ok {
+			t.Error("version-two snapshot wrote a credential key")
+		}
+		if len(keys) != 3 {
+			t.Errorf("version-two snapshot has %d keys, want 3", len(keys))
+		}
+		var decoded credentialSessionSnapshot
+		if err := json.Unmarshal(data, &decoded); err != nil {
+			t.Fatal(err)
+		}
+		if decoded.Version != credentialSessionFallbackVersion || !decoded.Credential.empty() {
+			t.Fatalf("decoded version=%d credential empty=%v", decoded.Version, decoded.Credential.empty())
+		}
+		cfg := credentialSessionFallbackTestConfig()
+		cfg.target = "credentials.example.test"
+		reads := 0
+		err = validateCredentialSessionSnapshot(cfg, &decoded, "account-one", func(credentialSessionConfig, map[string][]byte) (string, error) {
+			reads++
+			return "account-one", nil
+		})
+		if err != nil || reads != 1 {
+			t.Fatalf("decoded version-two validation error=%v identity reads=%d", err, reads)
+		}
+	})
+	t.Run("version one is re-encoded byte for byte", func(t *testing.T) {
+		var snapshot credentialSessionSnapshot
+		if err := json.Unmarshal([]byte(credentialSessionVersionOneFixture), &snapshot); err != nil {
+			t.Fatal(err)
+		}
+		data, err := json.Marshal(&snapshot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(data) != credentialSessionVersionOneFixture {
+			t.Fatalf("version-one snapshot changed when re-encoded: %d bytes, want %d", len(data), len(credentialSessionVersionOneFixture))
+		}
+	})
+}
+
+func TestCredentialSessionCredentialEmpty(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		credential credentialSessionCredential
+		want       bool
+	}{
+		{name: "zero value", want: true},
+		{name: "empty non-nil blob", credential: credentialSessionCredential{Blob: []byte{}}, want: true},
+		{name: "target only", credential: credentialSessionCredential{TargetName: "credentials.example.test"}},
+		{name: "blob only", credential: credentialSessionCredential{Blob: []byte{1}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.credential.empty(); got != tc.want {
+				t.Fatalf("empty = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestCredentialSessionSnapshotRejectsTokenMismatchOrReadFailure(t *testing.T) {
 	readErr := errors.New("token cannot be decrypted")
 	for _, tc := range []struct {
