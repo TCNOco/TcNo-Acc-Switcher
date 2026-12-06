@@ -3,6 +3,7 @@ package platform
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -255,7 +256,7 @@ func loadPlatformSettingsFromDisk(platformKey string) (PlatformSettings, error) 
 	if err != nil {
 		return PlatformSettings{}, err
 	}
-	data, err := os.ReadFile(path)
+	data, err := fsutil.ReadFileWithRetry(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			s := DefaultPlatformSettings()
@@ -334,7 +335,13 @@ func LoadPlatformSettings(platformKey string) (PlatformSettings, error) {
 	}
 
 	s, err := loadPlatformSettingsFromDisk(platformKey)
-	platformSettingsCache[platformKey] = platformSettingsCacheEntry{settings: s, err: err}
+	// A read failure says nothing about the file's contents: caching it would turn
+	// one collision with a concurrent save into a failure on every later switch
+	// until restart. Parse errors are stable, so those are still cached.
+	var pathErr *fs.PathError
+	if !errors.As(err, &pathErr) {
+		platformSettingsCache[platformKey] = platformSettingsCacheEntry{settings: s, err: err}
+	}
 	return s, err
 }
 
@@ -350,7 +357,7 @@ func SavePlatformSettings(platformKey string, s PlatformSettings) error {
 		s.AccountNotes = map[string]string{}
 	}
 	existing := map[string]any{}
-	if data, err := os.ReadFile(path); err == nil && len(data) > 0 {
+	if data, err := fsutil.ReadFileWithRetry(path); err == nil && len(data) > 0 {
 		_ = json.Unmarshal(data, &existing)
 	}
 	patch, err := json.Marshal(s)
