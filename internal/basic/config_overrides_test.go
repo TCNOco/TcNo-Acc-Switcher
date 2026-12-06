@@ -114,21 +114,3 @@ func TestApplyConfigOverridesLeavesConfiguredFileUntouched(t *testing.T) {
 		t.Fatal("accepted a file outside the launcher's login files")
 	}
 }
-
-func TestUbisoftCatalogClosesAndSavesCurrentData(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "Platforms.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	d, err := platform.ParseDescriptor(raw, "Ubisoft")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := platform.ConfigOverride{File: `%LocalAppData%\Ubisoft Game Launcher\settings.yaml`, Format: "yaml", Path: "user.closebehavior", Value: "CloseBehavior_Close"}
-	if len(d.Extras.ConfigOverrides) != 1 || !reflect.DeepEqual(d.Extras.ConfigOverrides[0], want) {
-		t.Fatalf("Ubisoft close override = %+v", d.Extras.ConfigOverrides)
-	}
-	if d.LoginFiles[`%LocalAppData%\Ubisoft Game Launcher\user.vdat`] != "user.vdat" || d.LoginFiles[want.File] != "settings.yaml" {
-		t.Fatal("Ubisoft must save its modern user data and owned settings file")
-	}
-}

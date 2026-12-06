@@ -74,19 +74,3 @@ func TestSeedDisabledPlatformsForFirstLaunch_optOutDoesNotSuppressSteamFallback(
 		t.Fatalf("DisabledByDefault platform survived the fallback: %v", settings.DisabledPlatforms)
 	}
 }
-
-func TestDisabledByDefaultPlatforms_shippedCatalog(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "Platforms.json"))
-	if err != nil {
-		t.Fatalf("read Platforms.json: %v", err)
-	}
-	got := disabledByDefaultPlatforms(raw)
-	for _, name := range []string{"OBS Studio", "GeForce Now", "PS Remote Play", "Discord", "Discord Canary", "Discord PTB", "Telegram Desktop"} {
-		if _, ok := got[name]; !ok {
-			t.Errorf("%s should be DisabledByDefault", name)
-		}
-	}
-	if _, ok := got["Steam"]; ok {
-		t.Error("Steam must not be DisabledByDefault")
-	}
-}

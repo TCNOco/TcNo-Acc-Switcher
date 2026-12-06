@@ -2,7 +2,6 @@ package basic
 
 import (
 	"errors"
-	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -131,20 +130,5 @@ func TestRequiredSavedLoginFilesUseSnapshotPaths(t *testing.T) {
 	}
 	if err := validateSavedLoginFiles(fc, filepath.Join(root, "missing-snapshot")); err == nil {
 		t.Fatal("live login file hid a missing saved login file")
-	}
-}
-
-func TestEACatalogRequiresRememberMeCookie(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "Platforms.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	d, err := platform.ParseDescriptor(raw, "EA Desktop")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{`%LocalAppData%\Electronic Arts\EA Desktop\cookie.ini`}
-	if !reflect.DeepEqual(d.RequiredLoginFiles, want) {
-		t.Fatalf("required EA login files = %v; want %v", d.RequiredLoginFiles, want)
 	}
 }

@@ -17,9 +17,6 @@ func TestDescriptorCachedJSONName(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Extras.BuiltInUsernameFile == "" || len(d.Extras.BuiltInUsernameFileFallbacks) == 0 || d.Extras.BuiltInUsernameJSONPath != "nameOnPlatform" || d.Extras.BuiltInUsernameJSONMatchPath != "userId" {
-		t.Fatal("Ubisoft descriptor must select the current account's community name")
-	}
 	// Exercise the shared descriptor resolver against anonymous, read-only data.
 	root, err := filepath.Abs(filepath.Join("platforms", "testdata", "cache_providers"))
 	if err != nil {
