@@ -774,6 +774,32 @@
       },
       "UniqueIdFile": "%LocalAppData%\\Packages\\SpotifyAB.SpotifyMusic_zpdnekdrzrea0\\LocalState\\Spotify\\prefs",
       "UniqueIdRegex": "autologin.username=\"(.*)\""
+    },
+    "Telegram Desktop": {
+      "Identifiers": [ "tg", "telegram" ],
+      "ExeLocationDefault": "%AppData%\\Telegram Desktop\\Telegram.exe",
+      "GetPathFromShortcutNamed": "Telegram",
+      "ExesToEnd": [ "Telegram.exe" ],
+      "PathListToClear": [ "SAME_AS_LOGIN_FILES" ],
+      "LoginFiles": {
+        "%Platform_Folder%\\tdata\\key_datas": "tdata\\key_datas",
+        "%Platform_Folder%\\tdata\\????????????????s": "tdata\\",
+        "%Platform_Folder%\\tdata\\????????????????": "tdata\\",
+        "%Platform_Folder%\\tdata\\TcNoAccSwitcher-ID.instance": "tdata\\TcNoAccSwitcher-ID.instance"
+      },
+      "AllFilesRequired": false,
+      "DisabledByDefault": true,
+      "ExitBeforeInteract": true,
+      "ExitBeforeSave": true,
+      "Extras": {
+        "ClosingMethod": "TaskKill",
+        "CachePaths": [
+          "%Platform_Folder%\\tdata\\user_data",
+          "%Platform_Folder%\\tdata\\user_data#*"
+        ]
+      },
+      "UniqueIdFile": "%Platform_Folder%\\tdata\\TcNoAccSwitcher-ID.instance",
+      "UniqueIdMethod": "CREATE_ID_FILE"
     }
   },
   "Platform-WIP": {
