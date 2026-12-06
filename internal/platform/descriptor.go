@@ -9,10 +9,14 @@ import (
 const SameAsLoginFiles = "SAME_AS_LOGIN_FILES"
 
 type CredentialSessionDescriptor struct {
-	Target         string   `json:"Target"`
-	SnapshotFile   string   `json:"SnapshotFile"`
-	JSONFiles      []string `json:"JSONFiles,omitempty"`
-	RecoveryCopies int      `json:"RecoveryCopies,omitempty"`
+	Target string `json:"Target"`
+	// FallbackTokenSelector is "<file in the login directory>::<JSON path>". Some
+	// launchers seal a session that is too large for Credential Manager into
+	// that file instead; a session then needs no credential.
+	FallbackTokenSelector string   `json:"FallbackTokenSelector,omitempty"`
+	SnapshotFile          string   `json:"SnapshotFile"`
+	JSONFiles             []string `json:"JSONFiles,omitempty"`
+	RecoveryCopies        int      `json:"RecoveryCopies,omitempty"`
 }
 
 // ConfigOverride sets a scalar value in a launcher-owned JSON or YAML file.
