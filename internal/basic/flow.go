@@ -42,7 +42,7 @@ const (
 
 func PrepareFlow(deps FlowDeps, platformKey string) (FlowContext, error) {
 	migrateLegacyAccountLayouts(platformKey)
-	d, _, err := readDescriptor(platformKey)
+	d, err := readDescriptor(platformKey)
 	if err != nil {
 		return FlowContext{}, err
 	}
@@ -63,17 +63,16 @@ func PrepareFlow(deps FlowDeps, platformKey string) (FlowContext, error) {
 	}, nil
 }
 
-func readDescriptor(platformKey string) (platform.Descriptor, []byte, error) {
+func readDescriptor(platformKey string) (platform.Descriptor, error) {
 	exeDir, err := platform.ResolveExeDir()
 	if err != nil {
-		return platform.Descriptor{}, nil, err
+		return platform.Descriptor{}, err
 	}
 	raw, err := platform.LoadPlatformsJSON(exeDir)
 	if err != nil {
-		return platform.Descriptor{}, nil, err
+		return platform.Descriptor{}, err
 	}
-	d, err := platform.ParseDescriptor(raw, platformKey)
-	return d, raw, err
+	return platform.ParseDescriptor(raw, platformKey)
 }
 
 func resolveExeFolder(deps FlowDeps, platformKey string) (string, error) {
@@ -88,7 +87,7 @@ func CurrentLiveUniqueID(deps FlowDeps, platformKey string) (string, error) {
 	if platformKey == "" {
 		return "", nil
 	}
-	d, _, err := readDescriptor(platformKey)
+	d, err := readDescriptor(platformKey)
 	if err != nil {
 		return "", err
 	}
@@ -257,7 +256,7 @@ func saveCurrentAfterKill(deps FlowDeps, accountName string, fc FlowContext) err
 				fp, jp, delimiter, ok = parseJSONSelectWithDelimiter("JSON_SELECT_LAST", liveKey)
 			default:
 				plain = true
-				fp, jp, ok = parseJSONSelectPlain("JSON_SELECT", liveKey)
+				fp, jp, ok = parseJSONSelectPlain(liveKey)
 			}
 			if !ok {
 				return fmt.Errorf("bad JSON_SELECT key")
@@ -594,7 +593,7 @@ func Login(deps FlowDeps, fc FlowContext, accountName string) error {
 			case isJSONSelectLast(liveKey):
 				fp, jp, ok = parseJSONSelect("JSON_SELECT_LAST", liveKey)
 			default:
-				fp, jp, ok = parseJSONSelectPlain("JSON_SELECT", liveKey)
+				fp, jp, ok = parseJSONSelectPlain(liveKey)
 			}
 			if !ok {
 				return fmt.Errorf("bad JSON_SELECT")
@@ -609,7 +608,6 @@ func Login(deps FlowDeps, fc FlowContext, accountName string) error {
 			data, err := os.ReadFile(fp)
 			if os.IsNotExist(err) {
 				data = []byte("{}")
-				err = nil
 			} else if err != nil {
 				return fmt.Errorf("read %s: %w", fp, err)
 			}

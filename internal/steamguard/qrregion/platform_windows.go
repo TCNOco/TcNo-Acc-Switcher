@@ -608,7 +608,7 @@ func paintInstruction(dc uintptr, state *overlayState, wash uintptr) {
 		return
 	}
 	font, _, _ := procCreateFontW.Call(
-		uintptr(^uintptr(instructionFontHeight-1)), 0, 0, 0, fontWeightSemibold, 0, 0, 0,
+		^uintptr(instructionFontHeight-1), 0, 0, 0, fontWeightSemibold, 0, 0, 0,
 		fontCharsetDefault, fontOutPrecisTT, fontClipDefault, fontQualityCleartype, fontPitchDefault,
 		uintptr(unsafe.Pointer(faceName)),
 	)

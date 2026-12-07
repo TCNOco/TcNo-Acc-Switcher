@@ -18,7 +18,6 @@
   import {
     platformExeIconUrl,
     platformAction,
-    platformActionBusy,
     selectedAccount as selectedAccountStore,
     platformLiveSessionId,
     platformAccountsRefresh,
@@ -127,7 +126,6 @@
   $: accountMap = buildAccountMap(accounts, adapter);
   const searchHayCache: SearchHayCache = new Map();
   let accountsLoading = false;
-  let tagDefsLoading = false;
   let loadError = "";
   let selectedId = "";
   let isActionBusyValue = false;
@@ -399,12 +397,7 @@
   }
 
   async function loadTagDefsInternal(): Promise<void> {
-    tagDefsLoading = true;
-    try {
-      tagDefs = await loadTagDefs(name);
-    } finally {
-      tagDefsLoading = false;
-    }
+    tagDefs = await loadTagDefs(name);
   }
 
   async function refreshGameStatsMarkupInternal(acctIds: string[], mergePatch = false): Promise<void> {
@@ -909,7 +902,7 @@
       },
     ];
     const shortcutState = getShortcutCommandPaletteState(name);
-    const addShortcutCommand = (fileName: string, displayName: string, command: ShortcutReorderCommand, title: string) => {
+    const addShortcutCommand = (fileName: string, command: ShortcutReorderCommand, title: string) => {
       commands.push({
         id: `shortcut:${command}:${fileName}`,
         title,
@@ -923,24 +916,22 @@
       items.forEach((item, index) => {
         const label = item.displayName || item.fileName;
         if (index > 0) {
-          addShortcutCommand(item.fileName, label, "left", tr("Command_MoveShortcutLeft", { name: label }));
+          addShortcutCommand(item.fileName, "left", tr("Command_MoveShortcutLeft", { name: label }));
         }
         if (index < items.length - 1) {
-          addShortcutCommand(item.fileName, label, "right", tr("Command_MoveShortcutRight", { name: label }));
+          addShortcutCommand(item.fileName, "right", tr("Command_MoveShortcutRight", { name: label }));
         }
         if (zone === "pinned") {
-          addShortcutCommand(item.fileName, label, "unpin", tr("Command_UnpinShortcut", { name: label }));
+          addShortcutCommand(item.fileName, "unpin", tr("Command_UnpinShortcut", { name: label }));
           addShortcutCommand(
             item.fileName,
-            label,
             "move-to-dropdown",
             tr("Command_MoveShortcutToDropdown", { name: label }),
           );
         } else {
-          addShortcutCommand(item.fileName, label, "pin", tr("Command_PinShortcut", { name: label }));
+          addShortcutCommand(item.fileName, "pin", tr("Command_PinShortcut", { name: label }));
           addShortcutCommand(
             item.fileName,
-            label,
             "move-to-pinned",
             tr("Command_MoveShortcutToPinned", { name: label }),
           );

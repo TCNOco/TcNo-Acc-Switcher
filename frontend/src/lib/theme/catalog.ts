@@ -1,4 +1,4 @@
-import { DEFAULT_THEME_ID, DEFAULT_THEME_OPTION } from "./types";
+import { DEFAULT_THEME_OPTION } from "./types";
 import type { ThemeOption, ThemeAccentOption } from "./types";
 import { normalizeHexColor } from "./color";
 

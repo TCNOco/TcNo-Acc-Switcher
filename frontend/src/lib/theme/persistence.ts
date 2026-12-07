@@ -5,7 +5,6 @@ import { setUserOverride } from "../../stores/backgroundImage";
 import { scheduleUpdaterThemeSync } from "../updaterTheme";
 import {
   DEFAULT_THEME_ID,
-  DEFAULT_THEME_OPTION,
   CUSTOM_THEME_ACCENT_KEY,
   WINDOWS_THEME_ACCENT_KEY,
 } from "./types";
@@ -17,7 +16,6 @@ import {
   removeThemeOverlay,
   removeAccentOverlay,
   removeThemeGoogleFontLinks,
-  applyAccentOverlay,
   applyResolvedAccent,
   validateAccentKey,
   clearThemeAccentState,

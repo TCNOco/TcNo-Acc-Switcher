@@ -84,10 +84,6 @@ export function shouldUseAccountProfileRowDropCue(dt: DataTransfer | null): bool
   return getDragFileCategory(dt) === "image";
 }
 
-function isProfileImagePath(fsPath: string): boolean {
-  return PROFILE_IMAGE_EXT_RE.test(fsPath.trim());
-}
-
 export function firstProfileImagePath(paths: string[]): string | undefined {
   for (const p of paths) {
     const t = p.trim();

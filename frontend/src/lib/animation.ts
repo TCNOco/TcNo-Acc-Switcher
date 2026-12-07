@@ -124,7 +124,7 @@ type TileParams = MotionParams & { enabled?: boolean; start?: number };
  * `<main>` sideways, and a tile that also travels down turns that horizontal
  * slide into a diagonal one.
  */
-export function tileIn(node: Element, params?: TileParams): TransitionConfig {
+export function tileIn(_node: Element, params?: TileParams): TransitionConfig {
   if (!motionEnabled() || params?.enabled === false) return noOpTransition();
   const start = params?.start ?? 0.9;
   return {
@@ -136,7 +136,7 @@ export function tileIn(node: Element, params?: TileParams): TransitionConfig {
 }
 
 /** Grid tiles leaving: shrink out of the way, quicker than they arrived. */
-export function tileOut(node: Element, params?: TileParams): TransitionConfig {
+export function tileOut(_node: Element, params?: TileParams): TransitionConfig {
   if (!motionEnabled() || params?.enabled === false) return noOpTransition();
   const start = params?.start ?? 0.9;
   return {

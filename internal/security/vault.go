@@ -474,7 +474,7 @@ func disableSavedAccountEncryptionWithKey(password string, key []byte, removingP
 		}
 	}
 	if len(failures) > 0 {
-		if err := quarantineFailures(password, key, failures); err != nil {
+		if err := quarantineFailures(failures); err != nil {
 			_ = os.Remove(journal)
 			return err
 		}

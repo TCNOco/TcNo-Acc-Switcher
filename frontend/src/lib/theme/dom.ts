@@ -15,7 +15,6 @@ import {
   currentThemeCustomAccentColor,
 } from "./stores";
 
-const OVERLAY_STYLE_ID = "tcno-theme-overlay";
 const OVERLAY_STYLE_ATTR = "data-tcno-theme-overlay";
 const ACCENT_OVERLAY_STYLE_ID = "tcno-theme-accent-overlay";
 const ACCENT_OVERLAY_STYLE_ATTR = "data-tcno-theme-accent-overlay";

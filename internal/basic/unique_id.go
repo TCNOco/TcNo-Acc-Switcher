@@ -224,7 +224,7 @@ func uniqueFromJSONSelect(d platform.Descriptor, ctx platform.PathTokenContext) 
 		filePath, jsonPath, delimiter, ok = parseJSONSelectWithDelimiter("JSON_SELECT_LAST", key)
 	case strings.HasPrefix(strings.TrimSpace(key), "JSON_SELECT"):
 		plain = true
-		filePath, jsonPath, ok = parseJSONSelectPlain("JSON_SELECT", key)
+		filePath, jsonPath, ok = parseJSONSelectPlain(key)
 	default:
 		ok = false
 	}
@@ -285,7 +285,7 @@ func parseDescriptorJSONQuery(raw string) (descriptorJSONQuery, error) {
 		q.last = true
 		q.filePath, q.jsonPath, q.delimiter, ok = parseJSONSelectWithDelimiter("JSON_SELECT_LAST", raw)
 	case strings.HasPrefix(strings.TrimSpace(raw), "JSON_SELECT::"):
-		q.filePath, q.jsonPath, ok = parseJSONSelectPlain("JSON_SELECT", raw)
+		q.filePath, q.jsonPath, ok = parseJSONSelectPlain(raw)
 	}
 	q.filePath = strings.TrimSpace(q.filePath)
 	q.jsonPath = strings.TrimSpace(q.jsonPath)

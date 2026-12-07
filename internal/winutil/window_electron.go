@@ -209,7 +209,7 @@ func sendAltF4SendInput() bool {
 	if err := procSendInput.Find(); err != nil {
 		return false
 	}
-	inpSz := uintptr(unsafe.Sizeof(sendInputRecord{}))
+	inpSz := unsafe.Sizeof(sendInputRecord{})
 	if inpSz != 40 {
 		log.Printf("winutil: SendInput INPUT sz=%d (expected 40 on windows/amd64); Alt+F4 may fail", inpSz)
 	}
@@ -232,7 +232,7 @@ func sendStaleModifierKeyUps() {
 	if err := procSendInput.Find(); err != nil {
 		return
 	}
-	inpSz := uintptr(unsafe.Sizeof(sendInputRecord{}))
+	inpSz := unsafe.Sizeof(sendInputRecord{})
 	if inpSz != 40 {
 		return
 	}

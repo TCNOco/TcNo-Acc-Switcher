@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from "svelte";
   import { get } from "svelte/store";
-  import { route, previousPage, appBarTitle } from "../stores/nav";
+  import { previousPage, appBarTitle } from "../stores/nav";
   import { t } from "../stores/i18n";
   import "../styles/Settings.scss";
   import "../styles/HomePlatforms.scss";

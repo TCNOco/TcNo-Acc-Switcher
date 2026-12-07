@@ -13,7 +13,6 @@
   export let onRemoveManual: () => Promise<void>;
 
   let busy = false;
-  let closeButtonEl: HTMLButtonElement | undefined;
   let panelEl: HTMLDivElement | undefined;
 
   function close(): void {
@@ -70,7 +69,6 @@
     transition:fadeMotion={{ duration: DUR.fast }}
   >
     <button
-      bind:this={closeButtonEl}
       type="button"
       class="acc-img-overlay__x"
       aria-label={$t("Button_Close")}

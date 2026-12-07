@@ -718,17 +718,6 @@
     }
   }
 
-  async function pickUnlockKeyfile(): Promise<void> {
-    if (!controller.pickKeyfile || busy) return;
-    try {
-      const chosen = await controller.pickKeyfile();
-      if (chosen) unlockKeyfilePath = chosen;
-    } catch (error) {
-      console.error("Steam Guard: keyfile could not be read", error);
-      inlineError = withFailureReason($t("SteamGuard_Unlock_KeyfileRejected"), error);
-    }
-  }
-
   /** Unlock with what is filled in. The backend still asks the device if some
    *  enrolled way in needs one, so a key used with a password works from here. */
   async function unlockAccount(): Promise<void> {

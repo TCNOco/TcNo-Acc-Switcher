@@ -94,7 +94,7 @@ func credentialSessionConfiguration(fc FlowContext) (credentialSessionConfig, er
 		}
 		cfg.directory = resolved
 	}
-	idFile, idPath, ok := parseJSONSelectPlain("JSON_SELECT", fc.Descriptor.UniqueIdFile)
+	idFile, idPath, ok := parseJSONSelectPlain(fc.Descriptor.UniqueIdFile)
 	if !ok || strings.TrimSpace(idPath) == "" {
 		return cfg, errors.New("invalid credential session identity selector")
 	}

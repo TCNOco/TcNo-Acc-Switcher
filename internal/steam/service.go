@@ -1040,7 +1040,7 @@ func (s *SteamService) GetInstalledGames() ([]InstalledGameInfo, error) {
 	if strings.TrimSpace(root) == "" {
 		return nil, fmt.Errorf("steam install folder not found")
 	}
-	return BuildInstalledGamesList(context.Background(), root)
+	return BuildInstalledGamesList(context.Background(), root), nil
 }
 
 func (s *SteamService) OpenUserdataFolder(steamID64 string) error {

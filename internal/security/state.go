@@ -184,12 +184,12 @@ func RequireUnlocked() error {
 }
 
 func AppLocked() bool {
-	_, locked, _, err := defaultManager.lockState()
+	locked, _, err := defaultManager.lockState()
 	return err == nil && locked
 }
 
 func SavedAccountDataEncrypted() bool {
-	_, _, encrypted, err := defaultManager.lockState()
+	_, encrypted, err := defaultManager.lockState()
 	return err == nil && encrypted
 }
 
@@ -515,18 +515,18 @@ func (m *manager) remove(path string) error {
 
 // lockState answers the lock and encryption predicates without the quarantine
 // and restore-journal directory scans status() runs for its UI-only fields.
-func (m *manager) lockState() (passwordSet, locked, encrypted bool, err error) {
+func (m *manager) lockState() (locked, encrypted bool, err error) {
 	sf, ok, err := loadSecurityFile()
 	if err != nil {
-		return false, false, false, err
+		return false, false, err
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return ok, ok && len(m.masterKey) == 0, ok && sf.SavedAccountDataEncrypted, nil
+	return ok && len(m.masterKey) == 0, ok && sf.SavedAccountDataEncrypted, nil
 }
 
 func (m *manager) requireUnlocked() error {
-	_, locked, _, err := m.lockState()
+	locked, _, err := m.lockState()
 	if err != nil {
 		return err
 	}

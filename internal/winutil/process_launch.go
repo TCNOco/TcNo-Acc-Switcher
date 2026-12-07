@@ -64,14 +64,14 @@ func Start(exe string, args []string, opts StartOpts) (err error) {
 func startElevated(exe string, args []string, opts StartOpts) error {
 	var b strings.Builder
 	b.WriteString(`Start-Process -FilePath `)
-	b.WriteString(fmt.Sprintf("%q", exe))
+	fmt.Fprintf(&b, "%q", exe)
 	if len(args) > 0 {
 		b.WriteString(` -ArgumentList `)
 		b.WriteString(psArgList(args))
 	}
 	if wd := strings.TrimSpace(opts.WorkingDir); wd != "" {
 		b.WriteString(` -WorkingDirectory `)
-		b.WriteString(fmt.Sprintf("%q", wd))
+		fmt.Fprintf(&b, "%q", wd)
 	}
 	b.WriteString(` -Verb RunAs`)
 	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", b.String())

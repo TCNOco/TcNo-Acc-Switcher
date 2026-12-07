@@ -4,7 +4,6 @@ import type {
   SharedMenuItems,
 } from "../../components/PlatformAccountAdapter";
 import { getCapabilities } from "../../stores/osCapabilities";
-import type { MenuItemDef } from "../../stores/contextMenu";
 import type { TagDefRow } from "../accountTagsContext";
 import { buildTagsSectionMenuItem } from "../accountTagsContext";
 import { openConfirm, openPrompt } from "../../stores/modal";

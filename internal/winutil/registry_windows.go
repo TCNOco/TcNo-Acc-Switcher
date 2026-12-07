@@ -360,8 +360,7 @@ func parseRegistryPath(encoded string) (registry.Key, string, string, uint32, er
 	s = strings.TrimPrefix(s, "REG:")
 	s = strings.TrimPrefix(s, "reg:")
 
-	pathTyp := uint32(0)
-	s, pathTyp = trimTrailingExplicitType(s)
+	s, pathTyp := trimTrailingExplicitType(s)
 
 	idx := strings.LastIndex(s, ":")
 	if idx <= 0 || idx >= len(s)-1 {

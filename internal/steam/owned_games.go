@@ -159,12 +159,7 @@ func installedGamesForOwnedList(names, local map[string]string) []InstalledGameI
 	if err != nil || strings.TrimSpace(root) == "" {
 		return nil
 	}
-	installed, err := buildInstalledGamesListWithNames(root, names, local)
-	if err != nil {
-		steamLog().Debug("steam installed games unavailable for owned games list", slog.Any("err", err))
-		return nil
-	}
-	return installed
+	return buildInstalledGamesListWithNames(root, names, local)
 }
 
 // ownedGameName matches what BuildInstalledGamesList does for an app the name

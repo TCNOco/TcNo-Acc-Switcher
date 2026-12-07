@@ -194,7 +194,7 @@ func isService(raw string) bool {
 }
 
 // targetPIDs maps each running target PID to its image name.
-func targetPIDs(names []string) (map[uint32]string, map[string][]uint32) {
+func targetPIDs(names []string) map[uint32]string {
 	all, _ := snapshotProcesses()
 	byImage := map[string][]uint32{}
 	for _, p := range all {
@@ -211,7 +211,7 @@ func targetPIDs(names []string) (map[uint32]string, map[string][]uint32) {
 			out[pid] = b
 		}
 	}
-	return out, byImage
+	return out
 }
 
 var (
@@ -331,7 +331,7 @@ func watchDeaths(r *recorder, pids map[uint32]string, maxWait time.Duration) (su
 	}
 	wg.Wait()
 	// Ground truth: whatever the handles said, ask the process table what is still there.
-	live, _ := targetPIDs(imageNames(pids))
+	live := targetPIDs(imageNames(pids))
 	return len(live)
 }
 
@@ -360,8 +360,8 @@ func imageNames(pids map[uint32]string) []string {
 	return out
 }
 
-func runInventory(names []string) map[uint32]string {
-	targets, _ := targetPIDs(names)
+func runInventory(names []string) {
+	targets := targetPIDs(names)
 	all, _ := snapshotProcesses()
 	fmt.Printf("\n=== target inventory (%d processes on the system) ===\n", len(all))
 	counts := map[string]int{}
@@ -390,7 +390,6 @@ func runInventory(names []string) map[uint32]string {
 		fmt.Printf("  %-34s %d process(es)\n", b, counts[b])
 	}
 	fmt.Printf("  -> %d target processes running\n", len(targets))
-	return targets
 }
 
 // runWMClose is the isolation experiment: send exactly the graceful signal the generic
@@ -398,7 +397,7 @@ func runInventory(names []string) map[uint32]string {
 // graceful window, WM_CLOSE does not close it and the shipping path is guaranteed to
 // burn its whole deadline and then force-kill.
 func runWMClose(r *recorder, names []string, watch time.Duration) {
-	targets, _ := targetPIDs(names)
+	targets := targetPIDs(names)
 	if len(targets) == 0 {
 		fmt.Println("(nothing running)")
 		return
@@ -449,7 +448,7 @@ func runWMClose(r *recorder, names []string, watch time.Duration) {
 // WM_QUERYENDSESSION/WM_ENDSESSION or it would block logoff, so this is the signal that
 // actually means "you are going away" rather than "hide yourself".
 func runEndSession(r *recorder, names []string, watch time.Duration) {
-	targets, _ := targetPIDs(names)
+	targets := targetPIDs(names)
 	if len(targets) == 0 {
 		fmt.Println("(nothing running)")
 		return
@@ -518,7 +517,7 @@ func postEndSessionPass(pid uint32) int {
 
 // runReal drives the shipping winutil path so the number reflects the product.
 func runReal(r *recorder, names []string, nativeCmd string, method winutil.ClosingMethod) {
-	targets, _ := targetPIDs(names)
+	targets := targetPIDs(names)
 	opts := winutil.KillOpts{}
 	if strings.TrimSpace(nativeCmd) != "" {
 		exe, args := splitCommand(nativeCmd)
@@ -558,7 +557,7 @@ func splitCommand(s string) (exe string, args []string) {
 // runWindows counts the top-level windows each target owns. A target with none can never
 // answer WM_CLOSE, so any graceful window spent waiting on it is spent waiting for nothing.
 func runWindows(names []string) {
-	targets, _ := targetPIDs(names)
+	targets := targetPIDs(names)
 	fmt.Println("\n=== TOP-LEVEL WINDOWS PER TARGET ===")
 	if len(targets) == 0 {
 		fmt.Println("  (nothing running)")

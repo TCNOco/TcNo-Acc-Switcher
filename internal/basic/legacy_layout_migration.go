@@ -42,7 +42,7 @@ func migrateLegacyAccountLayouts(platformKey string) {
 	}
 	legacyLayoutMigrated.Store(key, struct{}{})
 
-	d, _, err := readDescriptor(platformKey)
+	d, err := readDescriptor(platformKey)
 	if err != nil {
 		slog.Warn("legacy layout migration: read descriptor failed", "platform", platformKey, "err", err)
 		return

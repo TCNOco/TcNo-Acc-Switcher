@@ -93,7 +93,7 @@ func TestParseJSONSelect(t *testing.T) {
 
 func TestParseJSONSelectPlain(t *testing.T) {
 	t.Parallel()
-	path, jp, ok := parseJSONSelectPlain("JSON_SELECT", "JSON_SELECT::/a/b.json::key")
+	path, jp, ok := parseJSONSelectPlain("JSON_SELECT::/a/b.json::key")
 	if !ok || path != "/a/b.json" || jp != "key" {
 		t.Errorf("got %q:%q:%v", path, jp, ok)
 	}

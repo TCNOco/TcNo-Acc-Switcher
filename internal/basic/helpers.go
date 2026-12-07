@@ -77,8 +77,8 @@ func parseJSONSelect(prefix, key string) (filePath, jsonPath string, ok bool) {
 	return filePath, jsonPath, ok
 }
 
-func parseJSONSelectPlain(prefix, key string) (filePath, jsonPath string, ok bool) {
-	return parseJSONPathAction(prefix, key)
+func parseJSONSelectPlain(key string) (filePath, jsonPath string, ok bool) {
+	return parseJSONPathAction("JSON_SELECT", key)
 }
 
 func expandPlatformPath(s string, platformFolder string, ctx platform.PathTokenContext) string {

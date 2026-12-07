@@ -71,7 +71,7 @@ func (b *BasicService) buildAccountListContext(platformKey string) (*accountList
 
 	liveUID := ""
 	remoteProfilePics := false
-	if d, _, derr := readDescriptor(platformKey); derr == nil {
+	if d, derr := readDescriptor(platformKey); derr == nil {
 		folder, _ := resolveExeFolder(b.deps(), platformKey)
 		if u, uerr := ReadUniqueID(platformKey, d, folder); uerr == nil {
 			liveUID = strings.TrimSpace(u)

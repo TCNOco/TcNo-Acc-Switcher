@@ -8,7 +8,7 @@
   import { escapeHtml } from "../../lib/html";
   import { passwordIsUsed } from "../../lib/steamGuardFactors";
   import { modalResult } from "../../lib/modalResult";
-  import { openAlert, openAlertNoButton, openConfirm, openPrompt } from "../../stores/modal";
+  import { openAlert, openConfirm, openPrompt } from "../../stores/modal";
   import BackupKeyModalBody from "../modals/BackupKeyModalBody.svelte";
   import VaultAuthModalBody from "../modals/VaultAuthModalBody.svelte";
   import NewFactorModalBody from "../modals/NewFactorModalBody.svelte";

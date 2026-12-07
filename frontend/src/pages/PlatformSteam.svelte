@@ -8,15 +8,11 @@
   import PlatformAccountsBase from "../components/PlatformAccountsBase.svelte";
   import SteamGamesView from "../components/SteamGamesView.svelte";
   import type { AccountNameStatus, PlatformAccountAdapter, SharedMenuItems } from "../components/PlatformAccountAdapter";
-  import type { TagDefRow } from "../lib/accountTagsContext";
   import type { MenuItemDef } from "../stores/contextMenu";
-  import type { PlatformSortKind } from "../stores/platformListSort";
   import { pushToast } from "../stores/toast";
   import { t } from "../stores/i18n";
-  import { openConfirm, openPrompt } from "../stores/modal";
   import * as SteamService from "../../bindings/TcNo-Acc-Switcher/internal/steam/steamservice.js";
   import {
-    AccountDTO,
     AccountPatch,
     SteamAccountEnrichmentDTO,
     SteamAccountListItemDTO,
@@ -35,9 +31,7 @@
     refreshSteamGuardVaultUnlocked,
     steamGuardVaultUnlockedNow,
   } from "../lib/steam/steamGuardQuickCopy";
-  import { reportLaunchFailure } from "../lib/adminFlow";
   import { fuzzyWordsMatch } from "../lib/searchFuzzy";
-  import { formatLastLoginForLocale } from "../lib/formatLastLogin";
   import { shortcutIconIndexes, steamGameIconUrl } from "../lib/shortcutAssets";
   import {
     clearSteamGuardActionAccount,

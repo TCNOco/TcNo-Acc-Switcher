@@ -169,7 +169,7 @@ func pathFromLinkInfo(li []byte) string {
 			base = readAnsiSZ(li, int(localOff), linkInfoSize)
 		}
 	}
-	if int(headerSize) >= 28 {
+	if headerSize >= 28 {
 		suffixOff := binary.LittleEndian.Uint32(li[24:28])
 		if suffixOff != 0 && int(suffixOff) < linkInfoSize {
 			suf = readAnsiSZ(li, int(suffixOff), linkInfoSize)
@@ -177,7 +177,7 @@ func pathFromLinkInfo(li []byte) string {
 	}
 
 	// Unicode path fields appear in larger headers (prefer when present).
-	if int(headerSize) >= 36 {
+	if headerSize >= 36 {
 		// CommonPathSuffixOffsetUnicode at offset 32, LocalBasePathOffsetUnicode at 28 (per MS-SHLLINK)
 		baseUOff := binary.LittleEndian.Uint32(li[28:32])
 		sufUOff := binary.LittleEndian.Uint32(li[32:36])

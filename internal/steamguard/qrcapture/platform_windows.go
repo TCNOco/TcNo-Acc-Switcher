@@ -275,7 +275,7 @@ func collectWindow(hwnd uintptr, _ uintptr) uintptr {
 		Handle: hwnd, Owner: owner, PID: pid,
 		Title: windowText(hwnd), ClassName: windowClass(hwnd),
 		Visible: visible != 0, Cloaked: cloaked != 0,
-		Bounds: Rect{Left: bounds.Left, Top: bounds.Top, Right: bounds.Right, Bottom: bounds.Bottom},
+		Bounds: Rect(bounds),
 	})
 	return 1
 }

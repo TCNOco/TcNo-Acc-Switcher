@@ -20,7 +20,7 @@ func profileImageProviderLog() *slog.Logger {
 
 func platformProfileImageSource(platformKey, folder string, ctx platform.PathTokenContext) (profileImageSource, bool, error) {
 	key := strings.ToLower(strings.TrimSpace(platformKey))
-	d, _, err := readDescriptor(platformKey)
+	d, err := readDescriptor(platformKey)
 	if err != nil {
 		return profileImageSource{}, false, err
 	}
@@ -61,7 +61,7 @@ func platformHasProfileImageSource(platformKey string) bool {
 
 func platformSuggestedSaveName(platformKey, folder string, ctx platform.PathTokenContext) (string, bool, error) {
 	key := strings.ToLower(strings.TrimSpace(platformKey))
-	d, _, err := readDescriptor(platformKey)
+	d, err := readDescriptor(platformKey)
 	if err != nil {
 		return "", false, err
 	}
@@ -125,7 +125,7 @@ func platformProfileImagesSavedPerAccount(platformKey string) bool {
 	if k == "ea desktop" || k == "rockstar" {
 		return true
 	}
-	d, _, err := readDescriptor(platformKey)
+	d, err := readDescriptor(platformKey)
 	if err != nil {
 		return false
 	}
@@ -148,7 +148,7 @@ func platformProfileImageSourceFromSavedAccount(platformKey, accountName string)
 	if err != nil {
 		return profileImageSource{}, false, err
 	}
-	d, _, err := readDescriptor(platformKey)
+	d, err := readDescriptor(platformKey)
 	if err != nil {
 		return profileImageSource{}, false, err
 	}

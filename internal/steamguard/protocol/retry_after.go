@@ -24,7 +24,7 @@ func ParseRetryAfter(value string, now time.Time) (time.Duration, bool) {
 	}
 	if digits {
 		seconds, err := strconv.ParseInt(value, 10, 64)
-		if err != nil || seconds > int64((1<<63-1)/int64(time.Second)) {
+		if err != nil || seconds > (1<<63-1)/int64(time.Second) {
 			return 0, false
 		}
 		return time.Duration(seconds) * time.Second, true

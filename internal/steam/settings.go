@@ -236,11 +236,7 @@ func NormalizeFolderPath(p string) string {
 	if strings.HasSuffix(strings.ToLower(p), ".exe") {
 		p = filepath.Dir(p)
 	}
-	p = filepath.Clean(p)
-	if len(p) >= 2 && p[1] == ':' && !strings.HasSuffix(p, `\`) {
-		// keep as clean path
-	}
-	return p
+	return filepath.Clean(p)
 }
 
 // PlatformKey is the folder name under img/profiles.

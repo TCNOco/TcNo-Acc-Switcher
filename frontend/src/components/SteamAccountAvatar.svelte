@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { get } from "svelte/store";
   import { offlineMode } from "../stores/offlineMode";
   import { avatarSalt, streamerMode } from "../stores/streamerMode";
   import { animationsSuspended } from "../stores/screenCovered";

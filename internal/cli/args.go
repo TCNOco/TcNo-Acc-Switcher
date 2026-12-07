@@ -437,11 +437,7 @@ func logoutParsed(a string) (Parsed, error) {
 		return Parsed{}, fmt.Errorf("not a logout token")
 	}
 	s = strings.TrimSpace(s[len("logout"):])
-	rest := s
-	if strings.HasPrefix(rest, ":") {
-		rest = rest[1:]
-	}
-	rest = strings.TrimSpace(rest)
+	rest := strings.TrimSpace(strings.TrimPrefix(s, ":"))
 	if rest == "" {
 		return p, nil
 	}

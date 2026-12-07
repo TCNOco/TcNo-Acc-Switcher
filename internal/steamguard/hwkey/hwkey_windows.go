@@ -121,7 +121,7 @@ func (a windowsAuthenticator) Evaluate(ctx context.Context, creds []Credential) 
 	// derives different bytes with and without it, so credentials that disagree
 	// cannot share one. In practice enrolment always requires it and this is a
 	// single pass.
-	var lastErr error = ErrNotEnrolled
+	lastErr := ErrNotEnrolled
 	for _, uvRequired := range []bool{true, false} {
 		group := make([]Credential, 0, len(creds))
 		for _, cred := range creds {

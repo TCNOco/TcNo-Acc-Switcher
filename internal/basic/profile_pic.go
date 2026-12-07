@@ -102,7 +102,7 @@ func saveProfileImage(d platform.Descriptor, platformKey, folder, uid string, ct
 		}
 	}
 	if src == "" && strings.TrimSpace(profilePicPath) != "" {
-		if s, err := profilePicPathResolved(profilePicPath, folder, ctx); err == nil && s != "" {
+		if s := profilePicPathResolved(profilePicPath, folder, ctx); s != "" {
 			src = s
 		}
 	}
@@ -211,19 +211,19 @@ func queueProfileImageLocalCache(platformKey, uid, src string) {
 	}()
 }
 
-func profilePicPathResolved(tpl string, folder string, ctx platform.PathTokenContext) (string, error) {
+func profilePicPathResolved(tpl string, folder string, ctx platform.PathTokenContext) string {
 	tpl = strings.TrimSpace(tpl)
 	if tpl == "" {
-		return "", nil
+		return ""
 	}
 	if remoteProfilePicTemplate(tpl) {
 		if strings.Contains(tpl, "%LARGEST%") {
-			return "", nil
+			return ""
 		}
-		return expandPlatformPath(tpl, folder, ctx), nil
+		return expandPlatformPath(tpl, folder, ctx)
 	}
 	if !strings.Contains(tpl, "%LARGEST%") {
-		return expandPlatformPath(tpl, folder, ctx), nil
+		return expandPlatformPath(tpl, folder, ctx)
 	}
 	idx := strings.Index(tpl, "%LARGEST%")
 	before, after := tpl[:idx], tpl[idx+len("%LARGEST%"):]
@@ -232,7 +232,7 @@ func profilePicPathResolved(tpl string, folder string, ctx platform.PathTokenCon
 	glob := filepath.Join(dir, "*"+after)
 	matches, err := filepath.Glob(glob)
 	if err != nil || len(matches) == 0 {
-		return "", nil
+		return ""
 	}
 	var best string
 	var bestSize int64
@@ -247,12 +247,12 @@ func profilePicPathResolved(tpl string, folder string, ctx platform.PathTokenCon
 		}
 	}
 	if best == "" {
-		return "", nil
+		return ""
 	}
 	stem := strings.TrimSuffix(filepath.Base(best), filepath.Ext(best))
 	ctx2 := ctx
 	ctx2.LargestPath = stem
-	return expandPlatformPath(tpl, folder, ctx2), nil
+	return expandPlatformPath(tpl, folder, ctx2)
 }
 
 func profilePicFromFile(pattern, regexName, folder string, ctx platform.PathTokenContext) (string, error) {

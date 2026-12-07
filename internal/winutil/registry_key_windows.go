@@ -53,23 +53,21 @@ func parseHiveSubKeyPath(keyPath string) (hive registry.Key, sub string, err err
 }
 
 // readRegistryDataAnyType reads the raw value bytes for any registry value type.
-func readRegistryDataAnyType(key registry.Key, name string) ([]byte, uint32, error) {
+func readRegistryDataAnyType(key registry.Key, name string) ([]byte, error) {
 	buf := make([]byte, 64)
-	var valtype uint32
 	for {
-		n, typ, err := key.GetValue(name, buf)
-		valtype = typ
+		n, _, err := key.GetValue(name, buf)
 		if err == nil {
-			return append([]byte(nil), buf[:n]...), valtype, nil
+			return append([]byte(nil), buf[:n]...), nil
 		}
 		if errors.Is(err, registry.ErrShortBuffer) || err == registry.ErrShortBuffer {
 			if n <= len(buf) {
-				return nil, 0, err
+				return nil, err
 			}
 			buf = make([]byte, n)
 			continue
 		}
-		return nil, 0, err
+		return nil, err
 	}
 }
 
@@ -94,7 +92,7 @@ func readRegistryValueAt(key registry.Key, name string) (val any, typ uint32, er
 	case registry.MULTI_SZ:
 		ss, _, err := key.GetStringsValue(name)
 		if err != nil {
-			raw, _, err2 := readRegistryDataAnyType(key, name)
+			raw, err2 := readRegistryDataAnyType(key, name)
 			if err2 != nil {
 				return nil, typ, err2
 			}
@@ -112,7 +110,7 @@ func readRegistryValueAt(key registry.Key, name string) (val any, typ uint32, er
 		if !errors.Is(err, registry.ErrUnexpectedType) {
 			return nil, typ, err
 		}
-		raw, _, err2 := readRegistryDataAnyType(key, name)
+		raw, err2 := readRegistryDataAnyType(key, name)
 		if err2 != nil {
 			return nil, typ, err2
 		}

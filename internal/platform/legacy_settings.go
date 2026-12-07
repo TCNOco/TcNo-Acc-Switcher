@@ -144,7 +144,7 @@ func legacyDisabledPlatformNames(catalog []byte, legacy legacyWindowSettings) ([
 			return nil, err
 		}
 		aliases := append([]string{name}, descriptor.Identifiers...)
-		enabled := false
+		var enabled bool
 		if strings.EqualFold(name, "Steam") {
 			enabled = !containsNormalizedAlias(legacyDisabled, aliases)
 		} else {

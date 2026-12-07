@@ -25,7 +25,7 @@ func (b *BasicService) ClosePlatform(platformKey string) error {
 	if platformKey == "" {
 		return errors.New("platform is required")
 	}
-	descriptor, _, err := readDescriptor(platformKey)
+	descriptor, err := readDescriptor(platformKey)
 	if err != nil {
 		return err
 	}

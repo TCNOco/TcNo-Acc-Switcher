@@ -164,7 +164,7 @@ func RetryQuarantineImport(id, password string) error {
 	return nil
 }
 
-func quarantineFailures(password string, masterKey []byte, failures []quarantineFailure) error {
+func quarantineFailures(failures []quarantineFailure) error {
 	if len(failures) == 0 {
 		return nil
 	}

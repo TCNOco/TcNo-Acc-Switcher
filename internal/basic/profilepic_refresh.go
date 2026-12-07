@@ -48,7 +48,7 @@ func (b *BasicService) PlatformUsesRemoteProfileImages(platformKey string) (bool
 	if err := security.RequireUnlocked(); err != nil {
 		return false, err
 	}
-	d, _, err := readDescriptor(strings.TrimSpace(platformKey))
+	d, err := readDescriptor(strings.TrimSpace(platformKey))
 	if err != nil {
 		return false, err
 	}
@@ -155,7 +155,7 @@ func (b *BasicService) runProfileImageRefresh(platformKey string) {
 		}
 	}()
 
-	d, _, err := readDescriptor(platformKey)
+	d, err := readDescriptor(platformKey)
 	if err != nil {
 		basicProfileImgLog().Warn("readDescriptor failed", slog.String("platform", platformKey), slog.Any("err", err))
 		return
@@ -244,8 +244,8 @@ func (b *BasicService) runProfileImageRefresh(platformKey string) {
 			}
 
 			ctx2 := platform.PathTokenContext{PlatformFolder: folder, UniqueID: uid}
-			url, err := profilePicPathResolved(tpl, folder, ctx2)
-			if err != nil || strings.TrimSpace(url) == "" || !remoteProfilePicTemplate(url) {
+			url := profilePicPathResolved(tpl, folder, ctx2)
+			if strings.TrimSpace(url) == "" || !remoteProfilePicTemplate(url) {
 				cached, _ := profileimage.FindCached(platformKey, uid)
 				emitAccountImagePatch(AccountImagePatch{
 					PlatformKey:        platformKey,

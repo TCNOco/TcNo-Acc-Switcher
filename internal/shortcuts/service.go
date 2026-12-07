@@ -123,10 +123,7 @@ func (s *Service) RunShortcut(platformKey, fileName string, admin bool, selected
 
 	needSwap := true
 	if strings.EqualFold(platformKey, "Steam") {
-		active, err := steam.CurrentLiveSteamID64()
-		if err != nil {
-			needSwap = true
-		} else {
+		if active, err := steam.CurrentLiveSteamID64(); err == nil {
 			needSwap = active == "" || !strings.EqualFold(strings.TrimSpace(active), selectedUniqueID)
 		}
 	} else {

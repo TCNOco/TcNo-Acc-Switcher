@@ -10,19 +10,13 @@
     import { Events, Window } from "@wailsio/runtime";
     import { gameMode } from '../stores/osCapabilities'
 
-    let minimised = false
     let maximised = false
     let escapeOwnedPopupOpen = false
 
     const common = Events.Types.Common
 
     async function refreshWindowState() {
-        const [min, max] = await Promise.all([
-            Window.IsMinimised(),
-            Window.IsMaximised(),
-        ])
-        minimised = min
-        maximised = max
+        maximised = await Window.IsMaximised()
     }
 
     function refreshEscapeOwnedPopupOpen() {
@@ -46,7 +40,7 @@
         ] as const
 
         const unsubs = tracked.map((subscribedAs) =>
-            Events.On(subscribedAs, (ev) => {
+            Events.On(subscribedAs, () => {
                 void refreshWindowState()
             })
         )

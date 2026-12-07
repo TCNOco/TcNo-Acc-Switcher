@@ -5,7 +5,6 @@
   import * as PlatformService from "../../../bindings/TcNo-Acc-Switcher/internal/platform/platformservice.js";
   import { openExternalUrl } from "../../lib/openExternalUrl";
   import { t } from "../../stores/i18n";
-  import { cancelActiveModal } from "../../stores/modal";
   import { offlineMode } from "../../stores/offlineMode";
   import { pushToast } from "../../stores/toast";
   import { formatToastWithError } from "../../lib/formatWailsError";

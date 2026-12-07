@@ -446,8 +446,6 @@ func substringArg(s, spec string) string {
 			if end > len(s) {
 				end = len(s)
 			}
-		} else {
-			end = len(s)
 		}
 		if start > end {
 			return ""

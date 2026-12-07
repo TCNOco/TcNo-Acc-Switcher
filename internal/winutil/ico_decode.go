@@ -237,7 +237,7 @@ func decodeXOR8(img *image.NRGBA, data []byte, base, stride, w, h int, pal []col
 				continue
 			}
 			c := pal[idx]
-			img.SetNRGBA(vx, vy, color.NRGBA{R: c.R, G: c.G, B: c.B, A: c.A})
+			img.SetNRGBA(vx, vy, color.NRGBA(c))
 		}
 	}
 }
@@ -258,7 +258,7 @@ func decodeXOR4(img *image.NRGBA, data []byte, base, stride, w, h int, pal []col
 				continue
 			}
 			c := pal[idx]
-			img.SetNRGBA(vx, vy, color.NRGBA{R: c.R, G: c.G, B: c.B, A: c.A})
+			img.SetNRGBA(vx, vy, color.NRGBA(c))
 		}
 	}
 }
@@ -275,7 +275,7 @@ func decodeXOR1(img *image.NRGBA, data []byte, base, stride, w, h int, pal []col
 				continue
 			}
 			c := pal[idx]
-			img.SetNRGBA(vx, vy, color.NRGBA{R: c.R, G: c.G, B: c.B, A: c.A})
+			img.SetNRGBA(vx, vy, color.NRGBA(c))
 		}
 	}
 }

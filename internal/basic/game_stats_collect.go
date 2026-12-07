@@ -209,7 +209,7 @@ func collectStatsFromHTML(platformKey, accountID string, def gameDefinition, doc
 	missing := 0
 	for itemName, ci := range def.Collect {
 		itemName = strings.TrimSpace(itemName)
-		text := ""
+		var text string
 		var ok bool
 		source := strings.ToLower(strings.TrimSpace(ci.Source))
 		if source == "json" {

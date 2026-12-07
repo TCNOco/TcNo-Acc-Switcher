@@ -189,20 +189,8 @@ export function applyNavigateJSON(json: string): void {
   }
 }
 
-function canNavigateBack(): boolean {
-  return historyIndex > 0;
-}
-
 function canNavigateForward(): boolean {
   return historyIndex < historyMaxIndex;
-}
-
-function navigateBack(): boolean {
-  if (!canNavigateBack()) {
-    return false;
-  }
-  history.back();
-  return true;
 }
 
 export function navigateForward(): boolean {

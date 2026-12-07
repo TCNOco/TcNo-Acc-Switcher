@@ -45,7 +45,7 @@ func (b *BasicService) PrepareSaveCurrent(platformKey string) (string, error) {
 	if strings.TrimSpace(name) != "" || platformKey == "" {
 		return name, readErr
 	}
-	d, _, err := readDescriptor(platformKey)
+	d, err := readDescriptor(platformKey)
 	if err != nil {
 		return "", err
 	}

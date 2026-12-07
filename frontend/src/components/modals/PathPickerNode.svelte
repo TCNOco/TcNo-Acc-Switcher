@@ -14,7 +14,6 @@
   import { collapse, DUR } from "../../lib/animation";
   import { getContext, onDestroy } from "svelte";
   import { writable, type Writable } from "svelte/store";
-  import { t } from "../../stores/i18n";
 
   type DirEntry = { name: string; path: string; isDir: boolean };
   type TreeContext = {

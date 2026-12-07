@@ -26,7 +26,7 @@ const captureEnv = "TCNO_ALLOW_STEAMGUARD_CAPTURE"
 // ResolveCapturePolicy decides once, at startup, whether Steam Guard windows are
 // hidden from screen capture. Call it before any of them exists.
 func ResolveCapturePolicy(flagSet bool) {
-	source := ""
+	var source string
 	switch {
 	case flagSet:
 		source = "--allow-steamguard-capture"

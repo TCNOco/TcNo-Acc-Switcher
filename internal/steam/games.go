@@ -38,7 +38,7 @@ var reManifestName = regexp.MustCompile(`(?i)"name"\s+"([^"]*)"`)
 // the file is on disk Steam owns, not ours.
 const manifestNameMaxBytes = 64 << 10
 
-func steamAppsDirs(steamRoot string) ([]string, error) {
+func steamAppsDirs(steamRoot string) []string {
 	steamRoot = filepath.Clean(steamRoot)
 	out := []string{filepath.Join(steamRoot, "steamapps")}
 	b, err := os.ReadFile(filepath.Join(steamRoot, "steamapps", "libraryfolders.vdf"))
@@ -64,7 +64,7 @@ func steamAppsDirs(steamRoot string) ([]string, error) {
 		seen[d] = struct{}{}
 		uniq = append(uniq, d)
 	}
-	return uniq, nil
+	return uniq
 }
 
 func platformExpandPath(s string) string {
@@ -80,11 +80,8 @@ func platformExpandPath(s string) string {
 // name source covering apps the store will not talk about - tools, redistributables,
 // dedicated servers, hard-delisted games. The catalogue map never lists those, so
 // without the manifest they render as "App <id>".
-func installedAppIDs(steamRoot string) (map[string]string, error) {
-	dirs, err := steamAppsDirs(steamRoot)
-	if err != nil {
-		return nil, err
-	}
+func installedAppIDs(steamRoot string) map[string]string {
+	dirs := steamAppsDirs(steamRoot)
 	ids := map[string]string{}
 	for _, dir := range dirs {
 		ents, err := os.ReadDir(dir)
@@ -108,7 +105,7 @@ func installedAppIDs(steamRoot string) (map[string]string, error) {
 			ids[m[1]] = name
 		}
 	}
-	return ids, nil
+	return ids
 }
 
 // manifestName reads the "name" field out of one appmanifest. An unreadable or
@@ -603,31 +600,22 @@ func resolveAppName(names, local map[string]string, appID string) string {
 }
 
 // BuildInstalledGamesList resolves names for installed ids using AppIdsUser.json.
-func BuildInstalledGamesList(ctx context.Context, steamRoot string) ([]InstalledGameInfo, error) {
-	installed, err := installedAppIDs(steamRoot)
-	if err != nil {
-		return nil, err
-	}
+func BuildInstalledGamesList(ctx context.Context, steamRoot string) []InstalledGameInfo {
+	installed := installedAppIDs(steamRoot)
 
-	// Resolved after the scan so an unreadable Steam root never costs a blocking
-	// app name map download.
 	names, err := ensureAppNameMap(ctx)
 	if err != nil {
 		names = map[string]string{}
 	}
-	return namedInstalledGames(installed, names, appInfoNamesFn()), nil
+	return namedInstalledGames(installed, names, appInfoNamesFn())
 }
 
 // buildInstalledGamesListWithNames is BuildInstalledGamesList for a caller that
 // already holds the name map. The catalogue is ~180k entries, several megabytes,
 // so a screen that needs names twice resolves it once and threads the map through
 // instead. The appinfo cache is threaded for the same reason.
-func buildInstalledGamesListWithNames(steamRoot string, names, local map[string]string) ([]InstalledGameInfo, error) {
-	installed, err := installedAppIDs(steamRoot)
-	if err != nil {
-		return nil, err
-	}
-	return namedInstalledGames(installed, names, local), nil
+func buildInstalledGamesListWithNames(steamRoot string, names, local map[string]string) []InstalledGameInfo {
+	return namedInstalledGames(installedAppIDs(steamRoot), names, local)
 }
 
 // namedInstalledGames resolves each installed app's display name.

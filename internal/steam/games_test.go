@@ -116,10 +116,7 @@ func TestInstalledAppIDsReadsManifestNames(t *testing.T) {
 	writeManifest(t, apps, "730", "Counter-Strike 2")
 	writeManifest(t, apps, "999999", "")
 
-	got, err := installedAppIDs(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := installedAppIDs(root)
 	if len(got) != 3 {
 		t.Fatalf("expected 3 installed apps, got %d (%v)", len(got), got)
 	}
@@ -176,10 +173,7 @@ func TestInstalledAppIDsKeepsNameAcrossLibraryFolders(t *testing.T) {
 	writeManifest(t, apps, "440", "Team Fortress 2")
 	writeManifest(t, filepath.Join(second, "steamapps"), "440", "")
 
-	got, err := installedAppIDs(root)
-	if err != nil {
-		t.Fatal(err)
-	}
+	got := installedAppIDs(root)
 	if got["440"] != "Team Fortress 2" {
 		t.Fatalf("name lost to the nameless duplicate: %q", got["440"])
 	}

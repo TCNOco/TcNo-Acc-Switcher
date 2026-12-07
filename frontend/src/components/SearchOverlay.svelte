@@ -223,7 +223,7 @@
     }
   }
 
-  function combinedIndexFor(row: SearchResultRow, i: number, section: "p" | "c" | "g"): number {
+  function combinedIndexFor(i: number, section: "p" | "c" | "g"): number {
     if (section === "p") {
       return i;
     }
@@ -282,16 +282,16 @@
           {#each flatPrimary as row, i (row.key)}
             <button
               type="button"
-              id={searchOverlayOptionId(combinedIndexFor(row, i, "p"))}
+              id={searchOverlayOptionId(combinedIndexFor(i, "p"))}
               class="searchOverlay_resultItem"
               role="option"
               tabindex="-1"
               aria-label={[row.title, row.badge].filter(Boolean).join(", ")}
-              aria-selected={combinedIndexFor(row, i, "p") === selectedIndex}
-              class:searchOverlay_selected={combinedIndexFor(row, i, "p") === selectedIndex}
+              aria-selected={combinedIndexFor(i, "p") === selectedIndex}
+              class:searchOverlay_selected={combinedIndexFor(i, "p") === selectedIndex}
               on:mousedown|preventDefault
               on:click={() => pickRow(row)}
-              on:mouseenter={() => (selectedIndex = combinedIndexFor(row, i, "p"))}
+              on:mouseenter={() => (selectedIndex = combinedIndexFor(i, "p"))}
             >
               <span class="searchOverlay_resultTitleWithIcon">
                 {#if row.accountIconUrl}
@@ -314,17 +314,17 @@
               {#each flatCategory as row, i (row.key)}
                 <button
                   type="button"
-                  id={searchOverlayOptionId(combinedIndexFor(row, i, "c"))}
+                  id={searchOverlayOptionId(combinedIndexFor(i, "c"))}
                   class="searchOverlay_resultItem searchOverlay_categoryResultItem"
                   role="option"
                   tabindex="-1"
                   aria-label={[row.title, row.badge, categoryHint, row.categoryChecked ? "selected" : ""].filter(Boolean).join(", ")}
-                  aria-selected={combinedIndexFor(row, i, "c") === selectedIndex}
+                  aria-selected={combinedIndexFor(i, "c") === selectedIndex}
                   class:searchOverlay_categoryChecked={row.categoryChecked}
-                  class:searchOverlay_selected={combinedIndexFor(row, i, "c") === selectedIndex}
+                  class:searchOverlay_selected={combinedIndexFor(i, "c") === selectedIndex}
                   on:mousedown|preventDefault
                   on:click={() => pickRow(row)}
-                  on:mouseenter={() => (selectedIndex = combinedIndexFor(row, i, "c"))}
+                  on:mouseenter={() => (selectedIndex = combinedIndexFor(i, "c"))}
                 >
                   <span class="searchOverlay_resultTitleWithIcon">
                     {#if row.accountIconUrl}
@@ -349,17 +349,17 @@
               {#each flatGame as row, i (row.key)}
                 <button
                   type="button"
-                  id={searchOverlayOptionId(combinedIndexFor(row, i, "g"))}
+                  id={searchOverlayOptionId(combinedIndexFor(i, "g"))}
                   class="searchOverlay_resultItem searchOverlay_categoryResultItem"
                   role="option"
                   tabindex="-1"
                   aria-label={[row.title, row.badge, gameHint, row.categoryChecked ? "selected" : ""].filter(Boolean).join(", ")}
-                  aria-selected={combinedIndexFor(row, i, "g") === selectedIndex}
+                  aria-selected={combinedIndexFor(i, "g") === selectedIndex}
                   class:searchOverlay_categoryChecked={row.categoryChecked}
-                  class:searchOverlay_selected={combinedIndexFor(row, i, "g") === selectedIndex}
+                  class:searchOverlay_selected={combinedIndexFor(i, "g") === selectedIndex}
                   on:mousedown|preventDefault
                   on:click={() => pickRow(row)}
-                  on:mouseenter={() => (selectedIndex = combinedIndexFor(row, i, "g"))}
+                  on:mouseenter={() => (selectedIndex = combinedIndexFor(i, "g"))}
                 >
                   <span class="searchOverlay_resultTitleWithIcon">
                     {#if row.accountIconUrl}

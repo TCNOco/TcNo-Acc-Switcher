@@ -320,7 +320,7 @@ func (b *BasicService) ClearManualAccountProfileImage(platformKey, uniqueID stri
 			accountName = strings.TrimSpace(f.IDs[uniqueID])
 		}
 	}
-	d, _, derr := readDescriptor(platformKey)
+	d, derr := readDescriptor(platformKey)
 	folder, _ := resolveExeFolder(b.deps(), platformKey)
 	b.mu.Unlock()
 	if err != nil {

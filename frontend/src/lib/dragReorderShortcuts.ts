@@ -303,7 +303,6 @@ export function createDragReorderController(cbs: DragReorderCallbacks) {
 
   function moveAcrossZones(
     fromZ: string,
-    toZ: string,
     from: number,
     to: number,
     id: string,
@@ -341,7 +340,6 @@ export function createDragReorderController(cbs: DragReorderCallbacks) {
     } else {
       moveAcrossZones(
         state.dragSourceZone,
-        state.dragOverZone,
         state.dragFromIndex,
         state.dragOverIndex,
         state.draggingId,
