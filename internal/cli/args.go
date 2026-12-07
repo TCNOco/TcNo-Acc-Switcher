@@ -91,245 +91,245 @@ func Parse(argv []string, idx *PlatformIndex) (Parsed, error) {
 	if len(argv) == 0 {
 		return p, nil
 	}
+	expanded, err := expandArgs(argv)
+	if err != nil {
+		return Parsed{}, err
+	}
+	for _, a := range expanded {
+		if err := parseArg(&p, a, idx); err != nil {
+			return Parsed{}, err
+		}
+	}
+	if p.Help && p.Kind == KindNone {
+		p.Kind = KindHelp
+	}
+	if err := validateParsed(p); err != nil {
+		return Parsed{}, err
+	}
+	return p, nil
+}
 
+// expandArgs trims argv, drops empty entries and unpacks tcno: protocol URLs.
+func expandArgs(argv []string) ([]string, error) {
 	expanded := make([]string, 0, len(argv))
 	for _, a := range argv {
 		a = strings.TrimSpace(a)
 		if a == "" {
 			continue
 		}
-		if strings.HasPrefix(strings.ToLower(a), "tcno:") {
-			a = NormalizeProtocolArg(a)
-			// Windows passes the whole protocol URL as one quoted argument.
-			// Browsers may escape the space before an appended Steam URI.
-			decoded, err := url.PathUnescape(a)
-			if err != nil {
-				return Parsed{}, fmt.Errorf("tcno protocol: %w", err)
-			}
-			a = strings.TrimSpace(decoded)
-			var gameURI string
-			if split := strings.LastIndexFunc(a, unicode.IsSpace); split >= 0 &&
-				strings.HasPrefix(strings.ToLower(a[split+1:]), "steam://rungameid/") {
-				gameURI = a[split+1:]
-				a = strings.TrimSpace(a[:split])
-			}
-			// Protocol swap tokens omit the CLI's leading '+'. Keep logout
-			// and page payloads on their existing command paths.
-			if strings.Contains(a, ":") && !strings.HasPrefix(a, "+") && !isLogoutToken(a) {
-				a = "+" + a
-			}
+		if !strings.HasPrefix(strings.ToLower(a), "tcno:") {
 			expanded = append(expanded, a)
-			if gameURI != "" {
-				expanded = append(expanded, gameURI)
-			}
 			continue
 		}
-		expanded = append(expanded, a)
+		args, err := expandProtocolArg(a)
+		if err != nil {
+			return nil, err
+		}
+		expanded = append(expanded, args...)
+	}
+	return expanded, nil
+}
+
+// expandProtocolArg turns one tcno: URL into CLI tokens, splitting off an
+// appended steam://rungameid/ URI.
+func expandProtocolArg(a string) ([]string, error) {
+	a = NormalizeProtocolArg(a)
+	// Windows passes the whole protocol URL as one quoted argument.
+	// Browsers may escape the space before an appended Steam URI.
+	decoded, err := url.PathUnescape(a)
+	if err != nil {
+		return nil, fmt.Errorf("tcno protocol: %w", err)
+	}
+	a = strings.TrimSpace(decoded)
+	var gameURI string
+	if split := strings.LastIndexFunc(a, unicode.IsSpace); split >= 0 &&
+		strings.HasPrefix(strings.ToLower(a[split+1:]), "steam://rungameid/") {
+		gameURI = a[split+1:]
+		a = strings.TrimSpace(a[:split])
+	}
+	// Protocol swap tokens omit the CLI's leading '+'. Keep logout
+	// and page payloads on their existing command paths.
+	if strings.Contains(a, ":") && !strings.HasPrefix(a, "+") && !isLogoutToken(a) {
+		a = "+" + a
+	}
+	if gameURI != "" {
+		return []string{a, gameURI}, nil
+	}
+	return []string{a}, nil
+}
+
+// parseBoolFlag sets the switch a bare flag names. ok is false when a is not one.
+func parseBoolFlag(p *Parsed, al string) (ok bool, err error) {
+	switch al {
+	case "-h", "--help", "help", "/?":
+		p.Help = true
+		p.Kind = KindHelp
+	case "-v", "--verbose", "verbose":
+		p.Verbose = true
+	case "-tray", "--tray":
+		p.StartInTray = true
+	case "--json", "-json":
+		p.OutputJSON = true
+	case "--gamescope-switch", "-gamescope-switch":
+		p.GameModeSwitch = true
+	case "--allow-steamguard-capture", "-allow-steamguard-capture":
+		p.AllowSteamGuardCapture = true
+	// Internal: the app spawns itself elevated with this to delete the old
+	// C# files from a write-protected install folder. Undocumented in
+	// HelpText, like the --userdata-move-* restart plumbing.
+	case "--clean-legacy-install", "-clean-legacy-install":
+		return true, mergePrimary(p, Parsed{Kind: KindCleanLegacyInstall})
+	default:
+		return false, nil
+	}
+	return true, nil
+}
+
+// setOnce stores a flag value that may be given at most once.
+func setOnce(dst *string, val, flag string) error {
+	if *dst != "" {
+		return fmt.Errorf("duplicate %s", flag)
+	}
+	*dst = val
+	return nil
+}
+
+// parseArg applies one expanded argument to p. Anything unrecognised is kept as
+// a launch argument for the platform.
+func parseArg(p *Parsed, a string, idx *PlatformIndex) error {
+	al := strings.ToLower(a)
+	if ok, err := parseBoolFlag(p, al); ok || err != nil {
+		return err
 	}
 
-	for _, a := range expanded {
-		al := strings.ToLower(a)
-		switch al {
-		case "-h", "--help", "help", "/?":
-			p.Help = true
-			p.Kind = KindHelp
-			continue
-		case "-v", "--verbose", "verbose":
-			p.Verbose = true
-			continue
-		case "-tray", "--tray":
-			p.StartInTray = true
-			continue
-		case "--json", "-json":
-			p.OutputJSON = true
-			continue
-		case "--gamescope-switch", "-gamescope-switch":
-			p.GameModeSwitch = true
-			continue
-		case "--allow-steamguard-capture", "-allow-steamguard-capture":
-			p.AllowSteamGuardCapture = true
-			continue
-		// Internal: the app spawns itself elevated with this to delete the old
-		// C# files from a write-protected install folder. Undocumented in
-		// HelpText, like the --userdata-move-* restart plumbing.
-		case "--clean-legacy-install", "-clean-legacy-install":
-			if err := mergePrimary(&p, Parsed{Kind: KindCleanLegacyInstall}); err != nil {
-				return Parsed{}, err
-			}
-			continue
+	if strings.HasPrefix(al, "--goroutine-leak-profile=") {
+		path := strings.TrimSpace(a[len("--goroutine-leak-profile="):])
+		if !filepath.IsAbs(path) || p.GoroutineLeakProfile != "" {
+			return fmt.Errorf("--goroutine-leak-profile requires one absolute output filename")
 		}
+		p.GoroutineLeakProfile = path
+		return nil
+	}
+	if lvl, ok, err := parseLogLevelArg(a); err != nil {
+		return err
+	} else if ok {
+		if p.LogLevelSet {
+			return fmt.Errorf("duplicate --log-level")
+		}
+		p.LogLevel = lvl
+		p.LogLevelSet = true
+		return nil
+	}
 
-		if strings.HasPrefix(al, "--goroutine-leak-profile=") {
-			path := strings.TrimSpace(a[len("--goroutine-leak-profile="):])
-			if !filepath.IsAbs(path) || p.GoroutineLeakProfile != "" {
-				return Parsed{}, fmt.Errorf("--goroutine-leak-profile requires one absolute output filename")
-			}
-			p.GoroutineLeakProfile = path
-			continue
-		}
-		if lvl, ok, err := parseLogLevelArg(a); err != nil {
-			return Parsed{}, err
-		} else if ok {
-			if p.LogLevelSet {
-				return Parsed{}, fmt.Errorf("duplicate --log-level")
-			}
-			p.LogLevel = lvl
-			p.LogLevelSet = true
-			continue
-		}
+	if parseListPlatformsFlag(a) {
+		return mergePrimary(p, Parsed{Kind: KindListPlatforms})
+	}
 
-		if parseListPlatformsFlag(a) {
-			if err := mergePrimary(&p, Parsed{Kind: KindListPlatforms}); err != nil {
-				return Parsed{}, err
+	if val, ok := parseListAccountsFlag(a); ok {
+		canon := strings.TrimSpace(val)
+		if canon != "" {
+			if idx == nil {
+				return fmt.Errorf("--list-accounts: platforms file not loaded")
 			}
-			continue
+			c, has := resolvePlatformAlias(idx, canon)
+			if !has {
+				return fmt.Errorf("--list-accounts: unknown platform %q", val)
+			}
+			canon = c
 		}
+		return mergePrimary(p, Parsed{Kind: KindListAccounts, ListAccountsPlatform: canon})
+	}
 
-		if val, ok := parseListAccountsFlag(a); ok {
-			canon := strings.TrimSpace(val)
-			if canon != "" {
-				if idx == nil {
-					return Parsed{}, fmt.Errorf("--list-accounts: platforms file not loaded")
-				}
-				c, has := resolvePlatformAlias(idx, canon)
-				if !has {
-					return Parsed{}, fmt.Errorf("--list-accounts: unknown platform %q", val)
-				}
+	if isLogoutToken(a) {
+		lp, err := logoutParsed(a)
+		if err != nil {
+			return err
+		}
+		return mergePrimary(p, lp)
+	}
+
+	if strings.HasPrefix(a, "+") {
+		pp, err := parsePlusToken(a, idx)
+		if err != nil {
+			return err
+		}
+		return mergePrimary(p, pp)
+	}
+
+	// Explicit open-page (e.g. elevated restart): --page=Steam, --open-page=Steam
+	if pageVal, ok := parseOpenPageFlag(a); ok {
+		pageVal = strings.TrimSpace(pageVal)
+		if pageVal == "" {
+			return nil
+		}
+		canon := pageVal
+		if idx != nil {
+			if c, has := resolvePlatformAlias(idx, pageVal); has {
 				canon = c
 			}
-			if err := mergePrimary(&p, Parsed{Kind: KindListAccounts, ListAccountsPlatform: canon}); err != nil {
-				return Parsed{}, err
-			}
-			continue
 		}
-
-		if isLogoutToken(a) {
-			lp, err := logoutParsed(a)
-			if err != nil {
-				return Parsed{}, err
-			}
-			if err := mergePrimary(&p, lp); err != nil {
-				return Parsed{}, err
-			}
-			continue
-		}
-
-		if strings.HasPrefix(a, "+") {
-			pp, err := parsePlusToken(a, idx)
-			if err != nil {
-				return Parsed{}, err
-			}
-			if err := mergePrimary(&p, pp); err != nil {
-				return Parsed{}, err
-			}
-			continue
-		}
-
-		// Explicit open-page (e.g. elevated restart): --page=Steam, --open-page=Steam
-		if pageVal, ok := parseOpenPageFlag(a); ok {
-			pageVal = strings.TrimSpace(pageVal)
-			if pageVal != "" {
-				canon := pageVal
-				if idx != nil {
-					if c, has := resolvePlatformAlias(idx, pageVal); has {
-						canon = c
-					}
-				}
-				if err := mergePrimary(&p, Parsed{Kind: KindOpenPage, OpenPage: canon}); err != nil {
-					return Parsed{}, err
-				}
-			}
-			continue
-		}
-
-		if val, ok := parseRunShortcutFlag(a); ok {
-			dec, err := url.QueryUnescape(val)
-			if err != nil {
-				return Parsed{}, fmt.Errorf("--run-shortcut: %w", err)
-			}
-			dec = strings.TrimSpace(dec)
-			if dec == "" {
-				return Parsed{}, fmt.Errorf("--run-shortcut: empty value")
-			}
-			if p.RunShortcutFile != "" {
-				return Parsed{}, fmt.Errorf("duplicate --run-shortcut")
-			}
-			p.RunShortcutFile = filepath.Base(dec)
-			continue
-		}
-
-		if val, ok := parseUserDataMoveFromFlag(a); ok {
-			if p.UserDataMoveFrom != "" {
-				return Parsed{}, fmt.Errorf("duplicate --userdata-move-from")
-			}
-			p.UserDataMoveFrom = val
-			continue
-		}
-
-		if val, ok := parseUserDataMoveToFlag(a); ok {
-			if p.UserDataMoveTo != "" {
-				return Parsed{}, fmt.Errorf("duplicate --userdata-move-to")
-			}
-			p.UserDataMoveTo = val
-			continue
-		}
-
-		if val, ok := parseStartupToastFlag(a); ok {
-			if p.StartupToast != "" {
-				return Parsed{}, fmt.Errorf("duplicate --toast")
-			}
-			p.StartupToast = val
-			continue
-		}
-
-		if val, ok := parseRunAppIDFlag(a); ok {
-			val = strings.TrimSpace(val)
-			if val == "" {
-				return Parsed{}, fmt.Errorf("--run-appid: empty value")
-			}
-			for _, r := range val {
-				if r < '0' || r > '9' {
-					return Parsed{}, fmt.Errorf("--run-appid: must be numeric digits only")
-				}
-			}
-			if p.RunAppID != "" {
-				return Parsed{}, fmt.Errorf("duplicate --run-appid")
-			}
-			p.RunAppID = val
-			continue
-		}
-
-		if idx != nil {
-			if canon, ok := resolvePlatformAlias(idx, a); ok {
-				pp := Parsed{Kind: KindOpenPage, OpenPage: canon}
-				if err := mergePrimary(&p, pp); err != nil {
-					return Parsed{}, err
-				}
-				continue
-			}
-		}
-		p.PassthroughLaunchArgs = append(p.PassthroughLaunchArgs, a)
+		return mergePrimary(p, Parsed{Kind: KindOpenPage, OpenPage: canon})
 	}
 
-	if p.Help && p.Kind != KindHelp && p.Kind == KindNone {
-		p.Kind = KindHelp
+	if val, ok := parseRunShortcutFlag(a); ok {
+		dec, err := url.QueryUnescape(val)
+		if err != nil {
+			return fmt.Errorf("--run-shortcut: %w", err)
+		}
+		dec = strings.TrimSpace(dec)
+		if dec == "" {
+			return fmt.Errorf("--run-shortcut: empty value")
+		}
+		return setOnce(&p.RunShortcutFile, filepath.Base(dec), "--run-shortcut")
 	}
 
+	if val, ok := parseUserDataMoveFromFlag(a); ok {
+		return setOnce(&p.UserDataMoveFrom, val, "--userdata-move-from")
+	}
+	if val, ok := parseUserDataMoveToFlag(a); ok {
+		return setOnce(&p.UserDataMoveTo, val, "--userdata-move-to")
+	}
+	if val, ok := parseStartupToastFlag(a); ok {
+		return setOnce(&p.StartupToast, val, "--toast")
+	}
+
+	if val, ok := parseRunAppIDFlag(a); ok {
+		val = strings.TrimSpace(val)
+		if val == "" {
+			return fmt.Errorf("--run-appid: empty value")
+		}
+		for _, r := range val {
+			if r < '0' || r > '9' {
+				return fmt.Errorf("--run-appid: must be numeric digits only")
+			}
+		}
+		return setOnce(&p.RunAppID, val, "--run-appid")
+	}
+
+	if idx != nil {
+		if canon, ok := resolvePlatformAlias(idx, a); ok {
+			return mergePrimary(p, Parsed{Kind: KindOpenPage, OpenPage: canon})
+		}
+	}
+	p.PassthroughLaunchArgs = append(p.PassthroughLaunchArgs, a)
+	return nil
+}
+
+// validateParsed rejects flag combinations that only make sense together.
+func validateParsed(p Parsed) error {
 	if p.RunAppID != "" && p.Kind != KindSwapSteam {
-		return Parsed{}, fmt.Errorf("--run-appid requires +s:<steamId64>")
+		return fmt.Errorf("--run-appid requires +s:<steamId64>")
 	}
 	if p.RunShortcutFile != "" && p.RunAppID != "" {
-		return Parsed{}, fmt.Errorf("cannot combine --run-shortcut and --run-appid")
+		return fmt.Errorf("cannot combine --run-shortcut and --run-appid")
 	}
 	if p.RunShortcutFile != "" && p.Kind != KindSwapSteam && p.Kind != KindSwapBasic {
-		return Parsed{}, fmt.Errorf("--run-shortcut requires a swap token (+s: or +<platform>:)")
+		return fmt.Errorf("--run-shortcut requires a swap token (+s: or +<platform>:)")
 	}
-
 	if p.OutputJSON && p.Kind != KindListPlatforms && p.Kind != KindListAccounts {
-		return Parsed{}, fmt.Errorf("--json requires --list-platforms or --list-accounts")
+		return fmt.Errorf("--json requires --list-platforms or --list-accounts")
 	}
-
-	return p, nil
+	return nil
 }
 
 // parseOpenPageFlag returns (value, true) for --page=X, -page=X, --open-page=X (case-insensitive keys).

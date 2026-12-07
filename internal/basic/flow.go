@@ -187,236 +187,21 @@ func saveCurrentAfterKill(deps FlowDeps, accountName string, fc FlowContext) err
 
 	platform.EmitActionBarStatusI18n("Status_CopyingFiles")
 	logLoginFilesOrder("saveCurrentAfterKill", fc)
-	for liveKey, cacheRel := range fc.Descriptor.LoginFiles {
-		if isCredentialSessionFlow(fc) {
-			continue
-		}
-		liveKey = strings.TrimSpace(liveKey)
-		if isREG(liveKey) {
-			platform.EmitActionBarStatusI18n("Status_UpdatingRegistry")
-			enc := stripREG(liveKey)
-			if kp, ok := winutil.RegistryKeyPathForAllValuesSpecifier(enc); ok {
-				all, err := winutil.RegistryReadAllValuesInKey(kp)
-				if err != nil {
-					if fc.Descriptor.AllFilesRequired {
-						return fmt.Errorf("registry read all values %s: %w", liveKey, err)
-					}
-					logFlow().Debug("skipping optional registry enumerate failure", "key", liveKey, "err", err)
-					continue
-				}
-				inner := make(map[string]regDumpEntry, len(all))
-				for vn, cell := range all {
-					inner[vn] = regDumpEntry{V: registryValueStringForDump(cell.Val), T: cell.Typ}
-				}
-				regDump[liveKey] = regDumpEntry{Values: inner}
-				continue
-			}
-			if kp, vglob, ok := splitRegistryKeyPathAndValueGlob(enc); ok {
-				matched, err := winutil.RegistryReadValuesMatchingNameGlob(kp, vglob)
-				if err != nil {
-					if fc.Descriptor.AllFilesRequired {
-						return fmt.Errorf("registry read glob values %s: %w", liveKey, err)
-					}
-					logFlow().Debug("skipping optional registry glob read failure", "key", liveKey, "err", err)
-					continue
-				}
-				if len(matched) == 0 && fc.Descriptor.AllFilesRequired {
-					return fmt.Errorf("registry glob %s matched no values", liveKey)
-				}
-				inner := make(map[string]regDumpEntry, len(matched))
-				for vn, cell := range matched {
-					inner[vn] = regDumpEntry{V: registryValueStringForDump(cell.Val), T: cell.Typ}
-				}
-				regDump[liveKey] = regDumpEntry{Values: inner}
-				continue
-			}
-			v, typ, err := winutil.RegistryRead(enc)
-			if err != nil {
-				if fc.Descriptor.AllFilesRequired {
-					return fmt.Errorf("registry read %s: %w", liveKey, err)
-				}
-				logFlow().Debug("skipping optional registry read failure", "key", liveKey, "err", err)
-				continue
-			}
-			regDump[liveKey] = regDumpEntry{V: registryValueStringForDump(v), T: typ}
-			continue
-		}
-		if isJSONSelect(liveKey) {
-			first := false
-			last := false
-			plain := false
-			var fp, jp, delimiter string
-			var ok bool
-			switch {
-			case isJSONSelectFirst(liveKey):
-				first = true
-				fp, jp, delimiter, ok = parseJSONSelectWithDelimiter("JSON_SELECT_FIRST", liveKey)
-			case isJSONSelectLast(liveKey):
-				last = true
-				fp, jp, delimiter, ok = parseJSONSelectWithDelimiter("JSON_SELECT_LAST", liveKey)
-			default:
-				plain = true
-				fp, jp, ok = parseJSONSelectPlain(liveKey)
-			}
-			if !ok {
-				return fmt.Errorf("bad JSON_SELECT key")
-			}
-			fp = expandPlatformPath(fp, fc.Folder, fc.PathCtx)
-			emitUpdatingFileStatus(fp)
-			data, err := os.ReadFile(fp)
-			if err != nil {
-				if fc.Descriptor.AllFilesRequired {
-					return fmt.Errorf("read %s: %w", fp, err)
-				}
-				logFlow().Debug("skipping missing optional login file", "path", fp, "err", err)
-				continue
-			}
-			res := gjson.GetBytes(data, jp)
-			selected := strings.TrimSpace(res.String())
-			if plain {
-			} else if res.IsArray() && len(res.Array()) > 0 {
-				if first {
-					selected = strings.TrimSpace(res.Array()[0].String())
-				} else if last {
-					a := res.Array()
-					selected = strings.TrimSpace(a[len(a)-1].String())
-				}
-			} else if selected != "" {
-				if delimiter == "" {
-					delimiter = ","
-				}
-				parts := strings.Split(selected, delimiter)
-				if len(parts) > 0 {
-					if first {
-						selected = strings.TrimSpace(parts[0])
-					} else if last {
-						selected = strings.TrimSpace(parts[len(parts)-1])
-					}
-				}
-			}
-			chunk, err := json.Marshal(selected)
-			if err != nil {
+	if !isCredentialSessionFlow(fc) {
+		for liveKey, cacheRel := range fc.Descriptor.LoginFiles {
+			if err := saveLoginEntry(fc, strings.TrimSpace(liveKey), cacheRel, destRoot, regDump); err != nil {
 				return err
 			}
-			dst := filepath.Join(destRoot, filepath.FromSlash(cacheRel))
-			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-				return fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
-			}
-			if err := fsutil.WriteFileAtomic(dst, chunk, 0o644); err != nil {
-				return fmt.Errorf("write %s: %w", dst, err)
-			}
-			logFlow().Debug("wrote login fragment cache", "dst", dst)
-			continue
 		}
-		src := expandPlatformPath(liveKey, fc.Folder, fc.PathCtx)
-		dst := filepath.Join(destRoot, filepath.FromSlash(cacheRel))
-		emitUpdatingFileStatus(src)
-		if hasGlobPattern(src) {
-			matches, _ := filepath.Glob(src)
-			globDestRoot := globDestinationRoot(destRoot, cacheRel)
-			if err := os.MkdirAll(globDestRoot, 0o755); err != nil {
-				return fmt.Errorf("mkdir %s: %w", globDestRoot, err)
-			}
-			for _, m := range matches {
-				st, err := os.Stat(m)
-				if err != nil {
-					if fc.Descriptor.AllFilesRequired {
-						return fmt.Errorf("stat %s: %w", m, err)
-					}
-					logFlow().Debug("glob match missing", "path", m, "err", err)
-					continue
-				}
-				if st.IsDir() {
-					if err := copyDir(m, filepath.Join(globDestRoot, filepath.Base(m))); err != nil {
-						if fc.Descriptor.AllFilesRequired {
-							return err
-						}
-					}
-					continue
-				}
-				if err := copyFileToDir(m, globDestRoot); err != nil && fc.Descriptor.AllFilesRequired {
-					return err
-				}
-			}
-			continue
-		}
-		st, err := os.Stat(src)
-		if err != nil {
-			if fc.Descriptor.AllFilesRequired {
-				return fmt.Errorf("login file not found: %s: %w", src, err)
-			}
-			logFlow().Debug("skipping missing optional login path", "path", src, "err", err)
-			continue
-		}
-		if st.IsDir() {
-			if err := copyDir(src, dst); err != nil {
-				return copyOpErr(fc.PlatformKey, "save", src, err)
-			}
-		} else {
-			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-				return fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
-			}
-			if err := copyFile(src, dst); err != nil {
-				return copyOpErr(fc.PlatformKey, "save", src, err)
+		if strings.EqualFold(strings.TrimSpace(fc.Descriptor.UniqueIdMethod), "REGKEY") {
+			if err := saveUniqueIDRegistry(fc, regDump); err != nil {
+				return err
 			}
 		}
 	}
 
-	if !isCredentialSessionFlow(fc) && strings.EqualFold(strings.TrimSpace(fc.Descriptor.UniqueIdMethod), "REGKEY") {
-		platform.EmitActionBarStatusI18n("Status_UpdatingRegistry")
-		uidKey := strings.TrimSpace(fc.Descriptor.UniqueIdFile)
-		enc := stripREG(uidKey)
-		if enc != "" {
-			mapKey := uidKey
-			if !isREG(mapKey) {
-				mapKey = "REG:" + enc
-			}
-			if _, exists := regDump[mapKey]; !exists {
-				if kp, vglob, ok := splitRegistryKeyPathAndValueGlob(enc); ok {
-					matched, err := winutil.RegistryReadValuesMatchingNameGlob(kp, vglob)
-					if err != nil {
-						if fc.Descriptor.AllFilesRequired {
-							return fmt.Errorf("registry read unique id %s: %w", uidKey, err)
-						}
-						logFlow().Debug("skipping optional unique id registry read failure", "key", uidKey, "err", err)
-					} else if len(matched) == 0 {
-						if fc.Descriptor.AllFilesRequired {
-							return fmt.Errorf("registry glob unique id %s matched no values", uidKey)
-						}
-						logFlow().Debug("skipping optional unique id registry glob: no matches", "key", uidKey)
-					} else {
-						inner := make(map[string]regDumpEntry, len(matched))
-						for vn, cell := range matched {
-							inner[vn] = regDumpEntry{V: registryValueStringForDump(cell.Val), T: cell.Typ}
-						}
-						regDump[mapKey] = regDumpEntry{Values: inner}
-					}
-				} else {
-					v, typ, err := winutil.RegistryRead(enc)
-					if err != nil {
-						if fc.Descriptor.AllFilesRequired {
-							return fmt.Errorf("registry read unique id %s: %w", uidKey, err)
-						}
-						logFlow().Debug("skipping optional unique id registry read failure", "key", uidKey, "err", err)
-					} else {
-						regDump[mapKey] = regDumpEntry{V: registryValueStringForDump(v), T: typ}
-					}
-				}
-			}
-		}
-	}
-
-	if len(regDump) > 0 {
-		platform.EmitActionBarStatusI18n("Status_UpdatingRegistry")
-		b, err := json.MarshalIndent(regDump, "", "  ")
-		if err != nil {
-			return err
-		}
-		regPath := filepath.Join(destRoot, "reg.json")
-		if err := fsutil.WriteFileAtomic(regPath, b, 0o644); err != nil {
-			return fmt.Errorf("write %s: %w", regPath, err)
-		}
-		logFlow().Debug("wrote registry dump cache", "path", regPath)
+	if err := writeRegistryDump(destRoot, regDump); err != nil {
+		return err
 	}
 
 	if err := validateSavedLoginFiles(fc, destRoot); err != nil {
@@ -441,6 +226,263 @@ func saveCurrentAfterKill(deps FlowDeps, accountName string, fc FlowContext) err
 
 	platform.EmitActionBarStatusI18n("Status_HandlingImage")
 	return queueAutomatedProfileImage(fc.PlatformKey, uid, accountName, fc.Descriptor, fc.Folder)
+}
+
+// saveLoginEntry copies one LoginFiles entry into the account cache: a registry
+// value or key goes into regDump, a JSON_SELECT fragment and a file or folder go
+// under destRoot.
+func saveLoginEntry(fc FlowContext, liveKey, cacheRel, destRoot string, regDump map[string]regDumpEntry) error {
+	switch {
+	case isREG(liveKey):
+		return saveRegistryLoginEntry(fc, liveKey, regDump)
+	case isJSONSelect(liveKey):
+		return saveJSONSelectLoginEntry(fc, liveKey, cacheRel, destRoot)
+	default:
+		return saveFileLoginEntry(fc, liveKey, cacheRel, destRoot)
+	}
+}
+
+func regDumpValues(cells map[string]struct {
+	Val any
+	Typ uint32
+}) regDumpEntry {
+	inner := make(map[string]regDumpEntry, len(cells))
+	for name, cell := range cells {
+		inner[name] = regDumpEntry{V: registryValueStringForDump(cell.Val), T: cell.Typ}
+	}
+	return regDumpEntry{Values: inner}
+}
+
+func saveRegistryLoginEntry(fc FlowContext, liveKey string, regDump map[string]regDumpEntry) error {
+	required := fc.Descriptor.AllFilesRequired
+	platform.EmitActionBarStatusI18n("Status_UpdatingRegistry")
+	enc := stripREG(liveKey)
+	if kp, ok := winutil.RegistryKeyPathForAllValuesSpecifier(enc); ok {
+		all, err := winutil.RegistryReadAllValuesInKey(kp)
+		if err != nil {
+			if required {
+				return fmt.Errorf("registry read all values %s: %w", liveKey, err)
+			}
+			logFlow().Debug("skipping optional registry enumerate failure", "key", liveKey, "err", err)
+			return nil
+		}
+		regDump[liveKey] = regDumpValues(all)
+		return nil
+	}
+	if kp, vglob, ok := splitRegistryKeyPathAndValueGlob(enc); ok {
+		matched, err := winutil.RegistryReadValuesMatchingNameGlob(kp, vglob)
+		if err != nil {
+			if required {
+				return fmt.Errorf("registry read glob values %s: %w", liveKey, err)
+			}
+			logFlow().Debug("skipping optional registry glob read failure", "key", liveKey, "err", err)
+			return nil
+		}
+		if len(matched) == 0 && required {
+			return fmt.Errorf("registry glob %s matched no values", liveKey)
+		}
+		regDump[liveKey] = regDumpValues(matched)
+		return nil
+	}
+	v, typ, err := winutil.RegistryRead(enc)
+	if err != nil {
+		if required {
+			return fmt.Errorf("registry read %s: %w", liveKey, err)
+		}
+		logFlow().Debug("skipping optional registry read failure", "key", liveKey, "err", err)
+		return nil
+	}
+	regDump[liveKey] = regDumpEntry{V: registryValueStringForDump(v), T: typ}
+	return nil
+}
+
+func saveJSONSelectLoginEntry(fc FlowContext, liveKey, cacheRel, destRoot string) error {
+	first, last := false, false
+	var fp, jp, delimiter string
+	var ok bool
+	switch {
+	case isJSONSelectFirst(liveKey):
+		first = true
+		fp, jp, delimiter, ok = parseJSONSelectWithDelimiter("JSON_SELECT_FIRST", liveKey)
+	case isJSONSelectLast(liveKey):
+		last = true
+		fp, jp, delimiter, ok = parseJSONSelectWithDelimiter("JSON_SELECT_LAST", liveKey)
+	default:
+		fp, jp, ok = parseJSONSelectPlain(liveKey)
+	}
+	if !ok {
+		return fmt.Errorf("bad JSON_SELECT key")
+	}
+	fp = expandPlatformPath(fp, fc.Folder, fc.PathCtx)
+	emitUpdatingFileStatus(fp)
+	data, err := os.ReadFile(fp)
+	if err != nil {
+		if fc.Descriptor.AllFilesRequired {
+			return fmt.Errorf("read %s: %w", fp, err)
+		}
+		logFlow().Debug("skipping missing optional login file", "path", fp, "err", err)
+		return nil
+	}
+	chunk, err := json.Marshal(selectJSONLoginValue(gjson.GetBytes(data, jp), first, last, delimiter))
+	if err != nil {
+		return err
+	}
+	dst := filepath.Join(destRoot, filepath.FromSlash(cacheRel))
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
+	}
+	if err := fsutil.WriteFileAtomic(dst, chunk, 0o644); err != nil {
+		return fmt.Errorf("write %s: %w", dst, err)
+	}
+	logFlow().Debug("wrote login fragment cache", "dst", dst)
+	return nil
+}
+
+// selectJSONLoginValue returns the selected value as text. JSON_SELECT_FIRST and
+// JSON_SELECT_LAST pick one element of an array, or one part of a delimited string
+// (comma by default); plain JSON_SELECT keeps the whole value.
+func selectJSONLoginValue(res gjson.Result, first, last bool, delimiter string) string {
+	selected := strings.TrimSpace(res.String())
+	if !first && !last {
+		return selected
+	}
+	if res.IsArray() && len(res.Array()) > 0 {
+		a := res.Array()
+		if first {
+			return strings.TrimSpace(a[0].String())
+		}
+		return strings.TrimSpace(a[len(a)-1].String())
+	}
+	if selected == "" {
+		return selected
+	}
+	if delimiter == "" {
+		delimiter = ","
+	}
+	parts := strings.Split(selected, delimiter)
+	if first {
+		return strings.TrimSpace(parts[0])
+	}
+	return strings.TrimSpace(parts[len(parts)-1])
+}
+
+func saveFileLoginEntry(fc FlowContext, liveKey, cacheRel, destRoot string) error {
+	required := fc.Descriptor.AllFilesRequired
+	src := expandPlatformPath(liveKey, fc.Folder, fc.PathCtx)
+	dst := filepath.Join(destRoot, filepath.FromSlash(cacheRel))
+	emitUpdatingFileStatus(src)
+	if hasGlobPattern(src) {
+		matches, _ := filepath.Glob(src)
+		globDestRoot := globDestinationRoot(destRoot, cacheRel)
+		if err := os.MkdirAll(globDestRoot, 0o755); err != nil {
+			return fmt.Errorf("mkdir %s: %w", globDestRoot, err)
+		}
+		for _, m := range matches {
+			st, err := os.Stat(m)
+			if err != nil {
+				if required {
+					return fmt.Errorf("stat %s: %w", m, err)
+				}
+				logFlow().Debug("glob match missing", "path", m, "err", err)
+				continue
+			}
+			if st.IsDir() {
+				if err := copyDir(m, filepath.Join(globDestRoot, filepath.Base(m))); err != nil && required {
+					return err
+				}
+				continue
+			}
+			if err := copyFileToDir(m, globDestRoot); err != nil && required {
+				return err
+			}
+		}
+		return nil
+	}
+	st, err := os.Stat(src)
+	if err != nil {
+		if required {
+			return fmt.Errorf("login file not found: %s: %w", src, err)
+		}
+		logFlow().Debug("skipping missing optional login path", "path", src, "err", err)
+		return nil
+	}
+	if st.IsDir() {
+		if err := copyDir(src, dst); err != nil {
+			return copyOpErr(fc.PlatformKey, "save", src, err)
+		}
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
+	}
+	if err := copyFile(src, dst); err != nil {
+		return copyOpErr(fc.PlatformKey, "save", src, err)
+	}
+	return nil
+}
+
+// saveUniqueIDRegistry adds a REGKEY unique ID to regDump when LoginFiles did not
+// already capture it, so a restore can put the ID back with the login.
+func saveUniqueIDRegistry(fc FlowContext, regDump map[string]regDumpEntry) error {
+	required := fc.Descriptor.AllFilesRequired
+	platform.EmitActionBarStatusI18n("Status_UpdatingRegistry")
+	uidKey := strings.TrimSpace(fc.Descriptor.UniqueIdFile)
+	enc := stripREG(uidKey)
+	if enc == "" {
+		return nil
+	}
+	mapKey := uidKey
+	if !isREG(mapKey) {
+		mapKey = "REG:" + enc
+	}
+	if _, exists := regDump[mapKey]; exists {
+		return nil
+	}
+	if kp, vglob, ok := splitRegistryKeyPathAndValueGlob(enc); ok {
+		matched, err := winutil.RegistryReadValuesMatchingNameGlob(kp, vglob)
+		switch {
+		case err != nil:
+			if required {
+				return fmt.Errorf("registry read unique id %s: %w", uidKey, err)
+			}
+			logFlow().Debug("skipping optional unique id registry read failure", "key", uidKey, "err", err)
+		case len(matched) == 0:
+			if required {
+				return fmt.Errorf("registry glob unique id %s matched no values", uidKey)
+			}
+			logFlow().Debug("skipping optional unique id registry glob: no matches", "key", uidKey)
+		default:
+			regDump[mapKey] = regDumpValues(matched)
+		}
+		return nil
+	}
+	v, typ, err := winutil.RegistryRead(enc)
+	if err != nil {
+		if required {
+			return fmt.Errorf("registry read unique id %s: %w", uidKey, err)
+		}
+		logFlow().Debug("skipping optional unique id registry read failure", "key", uidKey, "err", err)
+		return nil
+	}
+	regDump[mapKey] = regDumpEntry{V: registryValueStringForDump(v), T: typ}
+	return nil
+}
+
+func writeRegistryDump(destRoot string, regDump map[string]regDumpEntry) error {
+	if len(regDump) == 0 {
+		return nil
+	}
+	platform.EmitActionBarStatusI18n("Status_UpdatingRegistry")
+	b, err := json.MarshalIndent(regDump, "", "  ")
+	if err != nil {
+		return err
+	}
+	regPath := filepath.Join(destRoot, "reg.json")
+	if err := fsutil.WriteFileAtomic(regPath, b, 0o644); err != nil {
+		return fmt.Errorf("write %s: %w", regPath, err)
+	}
+	logFlow().Debug("wrote registry dump cache", "path", regPath)
+	return nil
 }
 
 func ensureUniqueIDOnSave(platformKey string, d platform.Descriptor, ctx platform.PathTokenContext) (string, error) {
@@ -472,22 +514,11 @@ func Login(deps FlowDeps, fc FlowContext, accountName string) error {
 	closeSharedLevelDBHandles("Login.begin")
 	defer closeSharedLevelDBHandles("Login.end")
 
-	ctx := fc.PathCtx
-	folder := fc.Folder
 	normalSrcRoot, err := accountCacheDir(fc.PlatformKey, accountName)
 	if err != nil {
 		return err
 	}
-	var uniqueID string
-	if ids, err := readIDs(fc.PlatformKey); err == nil {
-		wantName := strings.TrimSpace(accountName)
-		for uid, name := range ids {
-			if strings.TrimSpace(name) == wantName {
-				uniqueID = strings.TrimSpace(uid)
-				break
-			}
-		}
-	}
+	uniqueID := uniqueIDForAccountName(fc.PlatformKey, accountName)
 	if isCredentialSessionFlow(fc) {
 		restore, cleanup, err := prepareCredentialSessionRestore(fc, accountName, uniqueID)
 		if err != nil {
@@ -504,195 +535,206 @@ func Login(deps FlowDeps, fc FlowContext, accountName string) error {
 	if err := validateSavedLoginFiles(fc, srcRoot); err != nil {
 		return fmt.Errorf("saved session for %q is incomplete: %w", accountName, err)
 	}
-	regData, _ := os.ReadFile(filepath.Join(srcRoot, "reg.json"))
-	var regDump map[string]regDumpEntry
-	if len(regData) > 0 {
-		var err error
-		regDump, err = regDumpFromJSON(regData)
-		if err != nil {
-			return fmt.Errorf("reg.json: %w", err)
-		}
+	regDump, err := readRegistryDump(srcRoot)
+	if err != nil {
+		return err
 	}
 	if strings.EqualFold(strings.TrimSpace(fc.Descriptor.UniqueIdMethod), "REGKEY") {
 		platform.EmitActionBarStatusI18n("Status_UpdatingRegistry")
-		uidKey := strings.TrimSpace(fc.Descriptor.UniqueIdFile)
-		if stripREG(uidKey) != "" {
-			if ids, err := readIDs(fc.PlatformKey); err == nil {
-				var targetID string
-				wantName := strings.TrimSpace(accountName)
-				for uid, name := range ids {
-					if strings.TrimSpace(name) == wantName {
-						targetID = strings.TrimSpace(uid)
-						break
-					}
-				}
-				if targetID != "" {
-					enc := stripREG(uidKey)
-					mapKey := uidKey
-					if !isREG(mapKey) {
-						mapKey = "REG:" + enc
-					}
-					var wrote bool
-					if kp, vglob, ok := splitRegistryKeyPathAndValueGlob(enc); ok {
-						if bundle, ok := regDump[mapKey]; ok && len(bundle.Values) > 0 {
-							if vn := firstValueNameMatchingGlob(bundle.Values, vglob); vn != "" {
-								cell := bundle.Values[vn]
-								wk := "REG:" + kp + ":" + vn
-								if err := writeRegistryFromRegDump(wk, regDumpEntry{V: targetID, T: cell.T}); err != nil {
-									return err
-								}
-								wrote = true
-							}
-						}
-						if !wrote {
-							vn, _, typ, err := winutil.RegistryReadFirstValueMatchingNameGlob(kp, vglob)
-							if err == nil && vn != "" {
-								full := "REG:" + kp + ":" + vn
-								if err := writeRegistryFromRegDump(full, regDumpEntry{V: targetID, T: typ}); err != nil {
-									return err
-								}
-								wrote = true
-							}
-						}
-					} else if e, ok := regDumpLookup(regDump, uidKey); ok {
-						if err := writeRegistryFromRegDump(uidKey, regDumpEntry{V: targetID, T: e.T}); err != nil {
-							return err
-						}
-						wrote = true
-					}
-					if !wrote {
-						if err := winutil.RegistryWrite(stripREG(uidKey), targetID); err != nil {
-							return err
-						}
-					}
-				}
-			}
+		if err := restoreUniqueIDRegistry(fc, regDump, uniqueID); err != nil {
+			return err
 		}
 	}
 
 	logLoginFilesOrder("Login", fc)
 	for liveKey, cacheRel := range fc.Descriptor.LoginFiles {
-		liveKey = strings.TrimSpace(liveKey)
-		if isREG(liveKey) {
-			platform.EmitActionBarStatusI18n("Status_UpdatingRegistry")
-			e, ok := regDumpLookup(regDump, liveKey)
-			if !ok {
-				continue
-			}
-			if err := writeRegistryFromRegDump(liveKey, e); err != nil {
-				return err
-			}
-			continue
-		}
-		if isJSONSelect(liveKey) {
-			var fp, jp string
-			var ok bool
-			switch {
-			case isJSONSelectFirst(liveKey):
-				fp, jp, ok = parseJSONSelect("JSON_SELECT_FIRST", liveKey)
-			case isJSONSelectLast(liveKey):
-				fp, jp, ok = parseJSONSelect("JSON_SELECT_LAST", liveKey)
-			default:
-				fp, jp, ok = parseJSONSelectPlain(liveKey)
-			}
-			if !ok {
-				return fmt.Errorf("bad JSON_SELECT")
-			}
-			fp = expandPlatformPath(fp, folder, ctx)
-			emitUpdatingFileStatus(fp)
-			cacheFile := filepath.Join(srcRoot, filepath.FromSlash(cacheRel))
-			chunk, err := os.ReadFile(cacheFile)
-			if err != nil {
-				return fmt.Errorf("read %s: %w", cacheFile, err)
-			}
-			data, err := os.ReadFile(fp)
-			if os.IsNotExist(err) {
-				data = []byte("{}")
-			} else if err != nil {
-				return fmt.Errorf("read %s: %w", fp, err)
-			}
-			ns, err := sjson.SetRawBytes(data, jp, chunk)
-			if err != nil {
-				return err
-			}
-			if err := os.MkdirAll(filepath.Dir(fp), 0o755); err != nil {
-				return fmt.Errorf("mkdir %s: %w", filepath.Dir(fp), err)
-			}
-			if err := fsutil.WriteFileAtomic(fp, ns, 0o644); err != nil {
-				return fmt.Errorf("write %s: %w", fp, err)
-			}
-			logFlow().Debug("merged JSON login file", "path", fp)
-			continue
-		}
-		src := filepath.Join(srcRoot, filepath.FromSlash(cacheRel))
-		dst := expandPlatformPath(liveKey, folder, ctx)
-		emitUpdatingFileStatus(dst)
-		if hasGlobPattern(dst) {
-			globDstRoot := globPatternBaseDir(dst)
-			if err := os.MkdirAll(globDstRoot, 0o755); err != nil {
-				return fmt.Errorf("mkdir %s: %w", globDstRoot, err)
-			}
-			st, err := os.Stat(src)
-			if err != nil {
-				if fc.Descriptor.AllFilesRequired {
-					return fmt.Errorf("stat %s: %w", src, err)
-				}
-				logFlow().Debug("skipping missing optional restore source", "path", src, "err", err)
-				continue
-			}
-			if st.IsDir() {
-				entries, err := os.ReadDir(src)
-				if err != nil {
-					if fc.Descriptor.AllFilesRequired {
-						return fmt.Errorf("readdir %s: %w", src, err)
-					}
-					logFlow().Debug("skipping restore source readdir failure", "path", src, "err", err)
-					continue
-				}
-				for _, entry := range entries {
-					from := filepath.Join(src, entry.Name())
-					to := filepath.Join(globDstRoot, entry.Name())
-					if entry.IsDir() {
-						if err := copyDir(from, to); err != nil {
-							if fc.Descriptor.AllFilesRequired {
-								return err
-							}
-						}
-						continue
-					}
-					if err := copyFile(from, to); err != nil && fc.Descriptor.AllFilesRequired {
-						return err
-					}
-				}
-			} else {
-				if err := copyFileToDir(src, globDstRoot); err != nil && fc.Descriptor.AllFilesRequired {
-					return err
-				}
-			}
-			continue
-		}
-		st, err := os.Stat(src)
-		if err != nil {
-			if fc.Descriptor.AllFilesRequired {
-				return fmt.Errorf("restore source not found: %s: %w", src, err)
-			}
-			logFlow().Debug("skipping missing optional restore source", "path", src, "err", err)
-			continue
-		}
-		if st.IsDir() {
-			if err := copyDir(src, dst); err != nil {
-				return copyOpErr(fc.PlatformKey, "restore", src, err)
-			}
-		} else {
-			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-				return fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
-			}
-			if err := copyFile(src, dst); err != nil {
-				return copyOpErr(fc.PlatformKey, "restore", src, err)
-			}
+		if err := restoreLoginEntry(fc, strings.TrimSpace(liveKey), cacheRel, srcRoot, regDump); err != nil {
+			return err
 		}
 	}
 	return applyConfigOverrides(fc)
+}
+
+// uniqueIDForAccountName finds the saved account's unique ID in ids.json, or ""
+// when the name is unknown or the file cannot be read.
+func uniqueIDForAccountName(platformKey, accountName string) string {
+	ids, err := readIDs(platformKey)
+	if err != nil {
+		return ""
+	}
+	wantName := strings.TrimSpace(accountName)
+	for uid, name := range ids {
+		if strings.TrimSpace(name) == wantName {
+			return strings.TrimSpace(uid)
+		}
+	}
+	return ""
+}
+
+func readRegistryDump(srcRoot string) (map[string]regDumpEntry, error) {
+	regData, _ := os.ReadFile(filepath.Join(srcRoot, "reg.json"))
+	if len(regData) == 0 {
+		return nil, nil
+	}
+	regDump, err := regDumpFromJSON(regData)
+	if err != nil {
+		return nil, fmt.Errorf("reg.json: %w", err)
+	}
+	return regDump, nil
+}
+
+// restoreUniqueIDRegistry writes the account's ID back to a REGKEY unique-ID
+// value, keeping the value name and type the save captured where it can.
+func restoreUniqueIDRegistry(fc FlowContext, regDump map[string]regDumpEntry, targetID string) error {
+	uidKey := strings.TrimSpace(fc.Descriptor.UniqueIdFile)
+	enc := stripREG(uidKey)
+	if enc == "" || targetID == "" {
+		return nil
+	}
+	mapKey := uidKey
+	if !isREG(mapKey) {
+		mapKey = "REG:" + enc
+	}
+	if kp, vglob, ok := splitRegistryKeyPathAndValueGlob(enc); ok {
+		if bundle, ok := regDump[mapKey]; ok && len(bundle.Values) > 0 {
+			if vn := firstValueNameMatchingGlob(bundle.Values, vglob); vn != "" {
+				return writeRegistryFromRegDump("REG:"+kp+":"+vn, regDumpEntry{V: targetID, T: bundle.Values[vn].T})
+			}
+		}
+		if vn, _, typ, err := winutil.RegistryReadFirstValueMatchingNameGlob(kp, vglob); err == nil && vn != "" {
+			return writeRegistryFromRegDump("REG:"+kp+":"+vn, regDumpEntry{V: targetID, T: typ})
+		}
+	} else if e, ok := regDumpLookup(regDump, uidKey); ok {
+		return writeRegistryFromRegDump(uidKey, regDumpEntry{V: targetID, T: e.T})
+	}
+	return winutil.RegistryWrite(enc, targetID)
+}
+
+// restoreLoginEntry puts one LoginFiles entry back from the account cache.
+func restoreLoginEntry(fc FlowContext, liveKey, cacheRel, srcRoot string, regDump map[string]regDumpEntry) error {
+	switch {
+	case isREG(liveKey):
+		platform.EmitActionBarStatusI18n("Status_UpdatingRegistry")
+		if e, ok := regDumpLookup(regDump, liveKey); ok {
+			return writeRegistryFromRegDump(liveKey, e)
+		}
+		return nil
+	case isJSONSelect(liveKey):
+		return restoreJSONSelectLoginEntry(fc, liveKey, cacheRel, srcRoot)
+	default:
+		return restoreFileLoginEntry(fc, liveKey, cacheRel, srcRoot)
+	}
+}
+
+func restoreJSONSelectLoginEntry(fc FlowContext, liveKey, cacheRel, srcRoot string) error {
+	var fp, jp string
+	var ok bool
+	switch {
+	case isJSONSelectFirst(liveKey):
+		fp, jp, ok = parseJSONSelect("JSON_SELECT_FIRST", liveKey)
+	case isJSONSelectLast(liveKey):
+		fp, jp, ok = parseJSONSelect("JSON_SELECT_LAST", liveKey)
+	default:
+		fp, jp, ok = parseJSONSelectPlain(liveKey)
+	}
+	if !ok {
+		return fmt.Errorf("bad JSON_SELECT")
+	}
+	fp = expandPlatformPath(fp, fc.Folder, fc.PathCtx)
+	emitUpdatingFileStatus(fp)
+	cacheFile := filepath.Join(srcRoot, filepath.FromSlash(cacheRel))
+	chunk, err := os.ReadFile(cacheFile)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", cacheFile, err)
+	}
+	data, err := os.ReadFile(fp)
+	if os.IsNotExist(err) {
+		data = []byte("{}")
+	} else if err != nil {
+		return fmt.Errorf("read %s: %w", fp, err)
+	}
+	ns, err := sjson.SetRawBytes(data, jp, chunk)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(fp), 0o755); err != nil {
+		return fmt.Errorf("mkdir %s: %w", filepath.Dir(fp), err)
+	}
+	if err := fsutil.WriteFileAtomic(fp, ns, 0o644); err != nil {
+		return fmt.Errorf("write %s: %w", fp, err)
+	}
+	logFlow().Debug("merged JSON login file", "path", fp)
+	return nil
+}
+
+func restoreFileLoginEntry(fc FlowContext, liveKey, cacheRel, srcRoot string) error {
+	required := fc.Descriptor.AllFilesRequired
+	src := filepath.Join(srcRoot, filepath.FromSlash(cacheRel))
+	dst := expandPlatformPath(liveKey, fc.Folder, fc.PathCtx)
+	emitUpdatingFileStatus(dst)
+	if hasGlobPattern(dst) {
+		globDstRoot := globPatternBaseDir(dst)
+		if err := os.MkdirAll(globDstRoot, 0o755); err != nil {
+			return fmt.Errorf("mkdir %s: %w", globDstRoot, err)
+		}
+		st, err := os.Stat(src)
+		if err != nil {
+			if required {
+				return fmt.Errorf("stat %s: %w", src, err)
+			}
+			logFlow().Debug("skipping missing optional restore source", "path", src, "err", err)
+			return nil
+		}
+		if !st.IsDir() {
+			if err := copyFileToDir(src, globDstRoot); err != nil && required {
+				return err
+			}
+			return nil
+		}
+		entries, err := os.ReadDir(src)
+		if err != nil {
+			if required {
+				return fmt.Errorf("readdir %s: %w", src, err)
+			}
+			logFlow().Debug("skipping restore source readdir failure", "path", src, "err", err)
+			return nil
+		}
+		for _, entry := range entries {
+			from := filepath.Join(src, entry.Name())
+			to := filepath.Join(globDstRoot, entry.Name())
+			if entry.IsDir() {
+				if err := copyDir(from, to); err != nil && required {
+					return err
+				}
+				continue
+			}
+			if err := copyFile(from, to); err != nil && required {
+				return err
+			}
+		}
+		return nil
+	}
+	st, err := os.Stat(src)
+	if err != nil {
+		if required {
+			return fmt.Errorf("restore source not found: %s: %w", src, err)
+		}
+		logFlow().Debug("skipping missing optional restore source", "path", src, "err", err)
+		return nil
+	}
+	if st.IsDir() {
+		if err := copyDir(src, dst); err != nil {
+			return copyOpErr(fc.PlatformKey, "restore", src, err)
+		}
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+		return fmt.Errorf("mkdir %s: %w", filepath.Dir(dst), err)
+	}
+	if err := copyFile(src, dst); err != nil {
+		return copyOpErr(fc.PlatformKey, "restore", src, err)
+	}
+	return nil
 }
 
 func ClearCurrentLogin(deps FlowDeps, fc FlowContext) error {

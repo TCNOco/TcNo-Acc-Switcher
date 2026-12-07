@@ -39,6 +39,11 @@ func ValidatePath(path string) error {
 	}
 }
 
+var (
+	markerComplete = []byte("complete\n")
+	markerCopying  = []byte("copying\n")
+)
+
 func Directory(root, legacy, name string) (string, error) {
 	if !(legacy == "SteamGuard" && name == "Authenticators" || legacy == "SteamBrowser" && name == "AccountBrowser") {
 		return "", errors.New("unknown authenticator directory")
@@ -51,15 +56,11 @@ func Directory(root, legacy, name string) (string, error) {
 		return "", err
 	}
 	choice, choiceErr := os.ReadFile(witness)
-	if choiceErr == nil && bytes.Equal(choice, []byte("complete\n")) {
-		resolved[target] = true
-		if err := ValidatePath(target); err != nil {
-			return "", err
-		}
-		return target, nil
-	}
 	if choiceErr != nil && !os.IsNotExist(choiceErr) {
 		return "", choiceErr
+	}
+	if choiceErr == nil && bytes.Equal(choice, markerComplete) {
+		resolved[target] = true
 	}
 	if resolved[target] {
 		if err := ValidatePath(target); err != nil {
@@ -83,46 +84,73 @@ func Directory(root, legacy, name string) (string, error) {
 	if !old.IsDir() {
 		return "", errors.New("legacy authenticator path is not a directory")
 	}
+	done, err := prepareMigrationTarget(target, witness)
+	if err != nil {
+		return "", err
+	}
+	if done {
+		resolved[target] = true
+		return target, nil
+	}
+	if err := writeMarker(filepath.Join(target, started), markerCopying); err != nil {
+		return "", err
+	}
+	manifest, err := copyTree(source, target)
+	if err != nil {
+		return "", err
+	}
+	if err := verifyManifest(source, target, manifest); err != nil {
+		return "", err
+	}
+	if err := writeMarker(filepath.Join(target, completed), markerComplete); err != nil {
+		return "", err
+	}
+	if err := writeMarker(witness, markerComplete); err != nil {
+		return "", err
+	}
+	resolved[target] = true
+	return target, nil
+}
+
+// prepareMigrationTarget readies target for a copy from the legacy folder,
+// creating it when absent. done reports that an earlier run already finished,
+// in which case the witness is updated to say so.
+func prepareMigrationTarget(target, witness string) (done bool, err error) {
 	entries, err := os.ReadDir(target)
-	if err != nil && !os.IsNotExist(err) {
-		return "", err
+	if os.IsNotExist(err) {
+		return false, securefile.CreateDirectoryNew(target)
 	}
-	if err == nil {
-		for _, name := range []string{started, completed} {
-			if err := ValidatePath(filepath.Join(target, name)); err != nil {
-				return "", err
-			}
-		}
-		if ready, err := os.ReadFile(filepath.Join(target, completed)); err == nil && bytes.Equal(ready, []byte("complete\n")) {
-			if err := writeMarker(witness, []byte("complete\n")); err != nil {
-				return "", err
-			}
-			resolved[target] = true
-			return target, nil
-		}
-		marker, markErr := os.ReadFile(filepath.Join(target, started))
-		if os.IsNotExist(markErr) && len(entries) > 0 {
-			if err := writeMarker(witness, []byte("complete\n")); err != nil {
-				return "", err
-			}
-			resolved[target] = true
-			return target, nil
-		}
-		if markErr != nil && !os.IsNotExist(markErr) {
-			return "", markErr
-		}
-		if markErr == nil && !bytes.Equal(marker, []byte("copying\n")) {
-			return "", errors.New("invalid authenticator migration marker")
-		}
-	} else if err := securefile.CreateDirectoryNew(target); err != nil {
-		return "", err
+	if err != nil {
+		return false, err
 	}
-	if err := writeMarker(filepath.Join(target, started), []byte("copying\n")); err != nil {
-		return "", err
+	for _, name := range []string{started, completed} {
+		if err := ValidatePath(filepath.Join(target, name)); err != nil {
+			return false, err
+		}
 	}
+	if ready, err := os.ReadFile(filepath.Join(target, completed)); err == nil && bytes.Equal(ready, markerComplete) {
+		return true, writeMarker(witness, markerComplete)
+	}
+	marker, markErr := os.ReadFile(filepath.Join(target, started))
+	if os.IsNotExist(markErr) && len(entries) > 0 {
+		return true, writeMarker(witness, markerComplete)
+	}
+	if markErr != nil && !os.IsNotExist(markErr) {
+		return false, markErr
+	}
+	if markErr == nil && !bytes.Equal(marker, markerCopying) {
+		return false, errors.New("invalid authenticator migration marker")
+	}
+	return false, nil
+}
+
+// copyTree copies source into target and returns each copied file's SHA-256 by
+// relative path. Only regular files are allowed, at most 100,000 of them and
+// 8 GiB in total.
+func copyTree(source, target string) (map[string][32]byte, error) {
 	manifest := map[string][32]byte{}
 	var total int64
-	err = filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
+	err := filepath.WalkDir(source, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
 			return walkErr
 		}
@@ -165,31 +193,27 @@ func Directory(root, legacy, name string) (string, error) {
 		manifest[rel] = digest
 		return nil
 	})
-	if err != nil {
-		return "", err
-	}
+	return manifest, err
+}
+
+// verifyManifest re-hashes both copies of every file, so an older app writing
+// to the legacy folder mid-copy fails the migration instead of losing data.
+func verifyManifest(source, target string, manifest map[string][32]byte) error {
 	for rel, expected := range manifest {
 		for _, path := range []string{filepath.Join(source, rel), filepath.Join(target, rel)} {
 			if err := ValidatePath(path); err != nil {
-				return "", err
+				return err
 			}
 			actual, err := fileHash(path)
 			if err != nil {
-				return "", err
+				return err
 			}
 			if actual != expected {
-				return "", errors.New("authenticator data changed during migration; close the older application and retry")
+				return errors.New("authenticator data changed during migration; close the older application and retry")
 			}
 		}
 	}
-	if err := writeMarker(filepath.Join(target, completed), []byte("complete\n")); err != nil {
-		return "", err
-	}
-	if err := writeMarker(witness, []byte("complete\n")); err != nil {
-		return "", err
-	}
-	resolved[target] = true
-	return target, nil
+	return nil
 }
 
 func copyFile(source, target string, expected os.FileInfo) ([32]byte, error) {
