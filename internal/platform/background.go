@@ -467,91 +467,23 @@ func (p *PlatformService) ClearPlatformBackground(platformKey string) error {
 }
 
 func (p *PlatformService) SetPlatformBackgroundOpacity(platformKey string, opacity float64) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	platformKey = strings.TrimSpace(platformKey)
-	if platformKey == "" {
-		return errors.New("platformKey is required")
-	}
-	if opacity < 0 {
-		opacity = 0
-	} else if opacity > 1 {
-		opacity = 1
-	}
-	exeDir, err := ResolveExeDir()
-	if err != nil {
-		return err
-	}
-	s, err := loadSettings(exeDir)
-	if err != nil {
-		return err
-	}
-	ps := s.PlatformBgs[platformKey]
-	ps.Opacity = opacity
-	if s.PlatformBgs == nil {
-		s.PlatformBgs = make(map[string]PlatformBgSettings)
-	}
-	s.PlatformBgs[platformKey] = ps
-	return saveSettingsAtomic(exeDir, s)
+	return p.updatePlatformBg(platformKey, func(ps *PlatformBgSettings) { ps.Opacity = min(max(opacity, 0), 1) })
 }
 
 func (p *PlatformService) SetPlatformBackgroundBlur(platformKey string, blur float64) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	platformKey = strings.TrimSpace(platformKey)
-	if platformKey == "" {
-		return errors.New("platformKey is required")
-	}
-	if blur < 0 {
-		blur = 0
-	} else if blur > 40 {
-		blur = 40
-	}
-	exeDir, err := ResolveExeDir()
-	if err != nil {
-		return err
-	}
-	s, err := loadSettings(exeDir)
-	if err != nil {
-		return err
-	}
-	ps := s.PlatformBgs[platformKey]
-	ps.Blur = blur
-	if s.PlatformBgs == nil {
-		s.PlatformBgs = make(map[string]PlatformBgSettings)
-	}
-	s.PlatformBgs[platformKey] = ps
-	return saveSettingsAtomic(exeDir, s)
+	return p.updatePlatformBg(platformKey, func(ps *PlatformBgSettings) { ps.Blur = min(max(blur, 0), 40) })
 }
 
 func (p *PlatformService) SetPlatformBackgroundAlignment(platformKey, alignment string) error {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-
-	platformKey = strings.TrimSpace(platformKey)
-	if platformKey == "" {
-		return errors.New("platformKey is required")
-	}
-	exeDir, err := ResolveExeDir()
-	if err != nil {
-		return err
-	}
-	s, err := loadSettings(exeDir)
-	if err != nil {
-		return err
-	}
-	ps := s.PlatformBgs[platformKey]
-	ps.Alignment = normalizeBackgroundAlignment(alignment)
-	if s.PlatformBgs == nil {
-		s.PlatformBgs = make(map[string]PlatformBgSettings)
-	}
-	s.PlatformBgs[platformKey] = ps
-	return saveSettingsAtomic(exeDir, s)
+	return p.updatePlatformBg(platformKey, func(ps *PlatformBgSettings) { ps.Alignment = normalizeBackgroundAlignment(alignment) })
 }
 
 func (p *PlatformService) SetPlatformBackgroundFit(platformKey, fit string) error {
+	return p.updatePlatformBg(platformKey, func(ps *PlatformBgSettings) { ps.Fit = normalizeBackgroundFit(fit) })
+}
+
+// updatePlatformBg applies one change to a platform's saved background settings.
+func (p *PlatformService) updatePlatformBg(platformKey string, change func(*PlatformBgSettings)) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 
@@ -568,7 +500,7 @@ func (p *PlatformService) SetPlatformBackgroundFit(platformKey, fit string) erro
 		return err
 	}
 	ps := s.PlatformBgs[platformKey]
-	ps.Fit = normalizeBackgroundFit(fit)
+	change(&ps)
 	if s.PlatformBgs == nil {
 		s.PlatformBgs = make(map[string]PlatformBgSettings)
 	}
