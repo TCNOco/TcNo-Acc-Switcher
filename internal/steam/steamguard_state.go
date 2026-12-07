@@ -11,8 +11,3 @@ type SteamGuardAccountState struct {
 	// as "in the vault" for reaching the Steam Guard window.
 	LoginOnly bool
 }
-
-// InVault reports whether the account has any Steam Guard vault record.
-func (s SteamGuardAccountState) InVault() bool {
-	return s.HasSteamGuard || s.Pending || s.LoginOnly
-}

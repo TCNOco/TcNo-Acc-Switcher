@@ -36,8 +36,3 @@ func SetRunAtStartupTray(exePath string, enabled bool) error {
 	}
 	return RegistryWrite(runKeyStartupTray, cmd)
 }
-
-// SyncRunAtStartupTray ensures the Run entry matches want (idempotent).
-func SyncRunAtStartupTray(exePath string, want bool) error {
-	return SetRunAtStartupTray(exePath, want)
-}

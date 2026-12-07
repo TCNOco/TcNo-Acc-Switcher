@@ -34,7 +34,6 @@ export const MODAL_FRAME_MAX_W_RATIO = 0.8;
 export const MODAL_FRAME_MAX_H_RATIO = 0.75;
 /** Hit zone thickness; half extends outside modalFG border for easier grabbing. */
 export const MODAL_RESIZE_HANDLE_PX = 16;
-export const MODAL_RESIZE_HANDLE_OUTSET_PX = MODAL_RESIZE_HANDLE_PX / 2;
 
 export const MODAL_RESIZE_EDGES: ResizeEdge[] = [
   "n",

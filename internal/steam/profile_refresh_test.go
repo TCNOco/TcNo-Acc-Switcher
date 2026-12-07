@@ -176,13 +176,6 @@ func writeTestFile(t *testing.T, path string, contents string) {
 	}
 }
 
-func assertMissing(t *testing.T, path string) {
-	t.Helper()
-	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatalf("expected %s to be removed, stat err=%v", path, err)
-	}
-}
-
 func stopRefreshTimer(svc *SteamService) {
 	svc.refreshMu.Lock()
 	defer svc.refreshMu.Unlock()

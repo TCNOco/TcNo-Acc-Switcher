@@ -1,4 +1,4 @@
-import { derived, get, writable } from "svelte/store";
+import { derived, writable } from "svelte/store";
 import * as SecurityService from "../../bindings/TcNo-Acc-Switcher/internal/security/securityservice.js";
 import { InterruptedRestoreInfo, QuarantineInfo, Status } from "../../bindings/TcNo-Acc-Switcher/internal/security/models.js";
 
@@ -90,10 +90,6 @@ export function isWeakPassword(password: string): boolean {
   const p = password.trim().toLowerCase();
   if (p.length < 8) return true;
   return ["password", "123456", "12345678", "qwerty", "letmein"].includes(p);
-}
-
-export function currentSecurityStatus(): SecurityStatus {
-  return get(securityStatus);
 }
 
 async function runSecurityProgress(key: string, fn: () => Promise<void>): Promise<void> {

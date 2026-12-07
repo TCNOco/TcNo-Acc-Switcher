@@ -6,7 +6,3 @@ var embeddedGameStatsJSON []byte
 func SetEmbeddedGameStatsJSON(b []byte) {
 	embeddedGameStatsJSON = append([]byte(nil), b...)
 }
-
-func embeddedGameStatsBytes() []byte {
-	return embeddedGameStatsJSON
-}

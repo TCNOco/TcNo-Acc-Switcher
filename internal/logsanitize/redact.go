@@ -51,10 +51,6 @@ func redactWithAccounts(text string, accounts [][]string) string {
 	})
 }
 
-func collectReplacements() []secretReplacement {
-	return replacementsForAccounts(collectAccountIdentifiers())
-}
-
 func replacementsForAccounts(accounts [][]string) []secretReplacement {
 	accounts = mergeAccountGroups(accounts)
 	if len(accounts) == 0 {

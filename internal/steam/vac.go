@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"TcNo-Acc-Switcher/internal/fsutil"
 	"TcNo-Acc-Switcher/internal/paths"
@@ -67,28 +66,4 @@ func vacMap(rows []VacEntry) map[string]VacEntry {
 		m[r.SteamID] = r
 	}
 	return m
-}
-
-// ClearVACProfileCaches removes SteamVACCache.json and all cached profile XML files
-// under LoginCache/Steam/VACCache/ so the next refresh re-fetches community data.
-func ClearVACProfileCaches() error {
-	p, err := vacCachePath()
-	if err != nil {
-		return err
-	}
-	dir := filepath.Dir(p)
-	_ = os.Remove(p)
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	for _, e := range entries {
-		if strings.EqualFold(filepath.Ext(e.Name()), ".xml") {
-			_ = os.Remove(filepath.Join(dir, e.Name()))
-		}
-	}
-	return nil
 }

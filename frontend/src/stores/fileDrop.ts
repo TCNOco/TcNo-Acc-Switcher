@@ -1,4 +1,4 @@
-import { writable, type Writable, derived } from "svelte/store";
+import { writable, type Writable } from "svelte/store";
 
 export type FileDropTargetDetails = {
   elementId: string;
@@ -29,17 +29,3 @@ export const backgroundZoneInterceptor: Writable<BgZoneDropInterceptor | null> =
 export const fileDropInterceptor: Writable<FileDropInterceptor | null> = writable(null);
 
 export const fileDropAcceptor: Writable<FileDropAcceptor | null> = writable(null);
-
-export function resetDropInterceptors() {
-  fileDropInterceptor.set(null);
-  backgroundZoneInterceptor.set(null);
-  fileDropAcceptor.set(null);
-  accountProfileImageDropActive.set(false);
-}
-
-export const isFileDropHandled = derived(
-  [fileDropInterceptor, backgroundZoneInterceptor, fileDropAcceptor],
-  ([$interceptor, $bgInterceptor, $acceptor]) => {
-    return $interceptor !== null || $bgInterceptor !== null || $acceptor !== null;
-  },
-);

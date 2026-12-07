@@ -54,8 +54,6 @@ const (
 
 	colorWindow = 5
 
-	psSolid = 0
-
 	dpiAwarenessPerMonitorV2 = ^uintptr(3) // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 (-4)
 
 	smXVirtualScreen  = 76

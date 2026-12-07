@@ -234,7 +234,7 @@ func TestManagedTagsUseDistinctFixedColours(t *testing.T) {
 	// loses it, so these are created and destroyed repeatedly; a colour that
 	// varied per creation would look broken.
 	seen := map[string]string{}
-	for _, name := range ManagedTagNames() {
+	for _, name := range []string{ManagedTagCS2Cooldown, ManagedTagCS2Prime, ManagedTagCS2NonPrime} {
 		color := managedTagColorFor(name)
 		if color == "" {
 			t.Fatalf("%s has no colour", name)

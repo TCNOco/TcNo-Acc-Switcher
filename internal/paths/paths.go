@@ -172,10 +172,6 @@ func WebViewCacheDir() (string, error) {
 	return webviewCacheDir, webviewCacheDirErr
 }
 
-func SteamBrowserDir() (string, error) {
-	return AccountBrowserDir()
-}
-
 func AccountBrowserDir() (string, error) {
 	root, err := DataRoot()
 	if err != nil {

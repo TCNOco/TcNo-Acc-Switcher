@@ -54,16 +54,3 @@ func IsNeedsAdmin(err error) bool {
 	}
 	return strings.HasPrefix(err.Error(), NeedsAdminPrefix)
 }
-
-// BlockerFromNeedsAdmin returns the blocker substring after NeedsAdminPrefix, or empty.
-func BlockerFromNeedsAdmin(err error) string {
-	var na *NeedsAdminError
-	if errors.As(err, &na) {
-		return na.Blocker
-	}
-	s := err.Error()
-	if strings.HasPrefix(s, NeedsAdminPrefix) {
-		return strings.TrimSpace(s[len(NeedsAdminPrefix):])
-	}
-	return ""
-}

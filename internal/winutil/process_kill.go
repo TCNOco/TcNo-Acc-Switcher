@@ -14,6 +14,7 @@ import (
 	"unsafe"
 
 	"TcNo-Acc-Switcher/internal/crashlog"
+
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
@@ -308,14 +309,6 @@ func postGracefulQuitPass(pid uint32) int {
 	gracefulQuitCount = 0
 	_, _, _ = procEnumWindows.Call(gracefulQuitCb, uintptr(pid))
 	return gracefulQuitCount
-}
-
-func syncSendCloseToHWNDs(hwnds []windows.HWND) {
-	for _, h := range hwnds {
-		hw := uintptr(h)
-		procSendMessageW.Call(hw, uintptr(winWMSysCommand), uintptr(winSCClose), 0)
-		procSendMessageW.Call(hw, uintptr(winWMClose), 0, 0)
-	}
 }
 
 func stopWindowsService(name string) error {

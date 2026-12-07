@@ -1836,10 +1836,6 @@ func retainedUnlockError(err error) error {
 	return err
 }
 
-func (s *Service) withOneOperationLocked(v *vault.Vault, password string, fn func(*vault.OneOperationAccess) error) error {
-	return s.withOneOperationCredentialsLocked(v, vault.PasswordOnly(password), fn)
-}
-
 func (s *Service) withOneOperationCredentialsLocked(v *vault.Vault, creds vault.Credentials, fn func(*vault.OneOperationAccess) error) error {
 	status, err := security.GetStatus()
 	if err != nil {

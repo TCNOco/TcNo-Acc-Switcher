@@ -83,17 +83,6 @@ func init() {
 	}()
 }
 
-// Flush forces any pending dirty state to disk immediately.
-func Flush() error {
-	mu.Lock()
-	defer mu.Unlock()
-	if dirty {
-		dirty = false
-		return flushLocked()
-	}
-	return nil
-}
-
 func resolveExeDir() (string, error) {
 	exeDirOnce.Do(func() {
 		exe, err := os.Executable()
@@ -276,19 +265,6 @@ func IncrementLaunchCount() error {
 		return err
 	}
 	state.LaunchCount++
-	return saveLocked()
-}
-
-func IncrementCrashCount() error {
-	if !collectionEnabled() {
-		return nil
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if err := ensureLoadedLocked(); err != nil {
-		return err
-	}
-	state.CrashCount++
 	return saveLocked()
 }
 

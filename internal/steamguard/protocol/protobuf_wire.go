@@ -158,18 +158,6 @@ func fieldVarint(field protobufField) (uint64, bool) {
 	return field.varint, field.typeID == wireVarint
 }
 
-func fieldFixed64(field protobufField) (uint64, bool) {
-	return field.fixed64, field.typeID == wireFixed64
-}
-
 func fieldBytes(field protobufField, max int) ([]byte, bool) {
 	return field.bytes, field.typeID == wireBytes && len(field.bytes) <= max
-}
-
-func fieldString(field protobufField, max int) (string, bool) {
-	value, ok := fieldBytes(field, max)
-	if !ok || !validProtocolText(value, max, true) {
-		return "", false
-	}
-	return string(value), true
 }

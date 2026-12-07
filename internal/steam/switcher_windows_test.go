@@ -14,15 +14,6 @@ import (
 
 const steamTestRegBase = `HKCU\Software\Valve\Steam`
 
-func setAndRecordSteamReg(t *testing.T, valueName, data string) {
-	t.Helper()
-	k := steamTestRegBase + ":" + valueName
-	if err := winutil.RegistryWrite(k, data); err != nil {
-		t.Fatalf("RegistryWrite %s: %v", valueName, err)
-	}
-	t.Cleanup(func() { _ = winutil.RegistryDelete(k) })
-}
-
 func TestWriteLoginUsersAndRegistry(t *testing.T) {
 	dir := t.TempDir()
 	configDir := filepath.Join(dir, "config")

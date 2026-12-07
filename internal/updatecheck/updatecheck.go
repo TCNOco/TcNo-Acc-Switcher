@@ -133,11 +133,6 @@ func HandleLaunchAPICheckResult(result LaunchAPICheckResult, exeDir string, curr
 	}
 }
 
-// RunLaunchAPICheck runs the tcno.co API check used as an updater fallback on launch.
-func RunLaunchAPICheck(ctx context.Context, exeDir string, currentVersion string, onUpdateAvailable func(message string), onCheckFailed func()) {
-	HandleLaunchAPICheckResult(FetchLaunchAPICheck(ctx, currentVersion), exeDir, currentVersion, onUpdateAvailable, onCheckFailed)
-}
-
 // RunManualCheck returns "available", "up-to-date", "offline", or "failed".
 func RunManualCheck(ctx context.Context, currentVersion string, onUpdateAvailable func(message string)) string {
 	if appclient.IsOfflineMode() {

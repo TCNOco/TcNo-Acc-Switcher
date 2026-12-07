@@ -236,20 +236,6 @@ func EnsureLaunchArg(line, flag string) string {
 	return line + " " + flag
 }
 
-func RemoveLaunchArgToken(line, flag string) string {
-	flag = strings.TrimSpace(flag)
-	if flag == "" {
-		return strings.TrimSpace(line)
-	}
-	var out []string
-	for _, t := range LaunchArgTokens(line) {
-		if !strings.EqualFold(strings.TrimSpace(t), flag) {
-			out = append(out, t)
-		}
-	}
-	return strings.Join(out, " ")
-}
-
 func loadPlatformSettingsFromDisk(platformKey string) (PlatformSettings, error) {
 	defaultClosingMethod, closingForced := DescriptorClosingPolicy(platformKey)
 	path, err := platformSettingsJSONPath(platformKey)

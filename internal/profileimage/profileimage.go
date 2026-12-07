@@ -148,55 +148,6 @@ var knownProfileImageExts = map[string]struct{}{
 	".gif": {}, ".webm": {}, ".mp4": {},
 }
 
-// DeleteAutomatedProfileCaches removes avatar cache files whose main account stem is not manual-locked,
-// removes all auxiliary Steam assets (_frame etc.), always keeps "*.manual_profile" files.
-func DeleteAutomatedProfileCaches(platformKey string) error {
-	platformKey = strings.TrimSpace(platformKey)
-	if platformKey == "" {
-		return nil
-	}
-	dir, err := ProfileDir(platformKey)
-	if err != nil {
-		return err
-	}
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	knownImgExt := map[string]struct{}{
-		".jpg": {}, ".jpeg": {}, ".png": {}, ".webp": {},
-		".gif": {}, ".webm": {}, ".mp4": {},
-	}
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		name := e.Name()
-		if strings.HasSuffix(name, ManualProfileMarkerSuffix) {
-			continue
-		}
-		ext := filepath.Ext(name)
-		if _, ok := knownImgExt[strings.ToLower(ext)]; !ok {
-			_ = os.Remove(filepath.Join(dir, name))
-			continue
-		}
-		stem := strings.TrimSuffix(name, ext)
-		mainStem := MainAvatarStemFromCacheStem(stem)
-		if stem != mainStem {
-			_ = os.Remove(filepath.Join(dir, name))
-			continue
-		}
-		if HasManualProfileMarker(platformKey, mainStem) {
-			continue
-		}
-		_ = os.Remove(filepath.Join(dir, name))
-	}
-	return nil
-}
-
 // PlatformFolder returns a filesystem-safe folder name (e.g. "steam").
 func PlatformFolder(platformKey string) string {
 	s := strings.TrimSpace(strings.ToLower(platformKey))

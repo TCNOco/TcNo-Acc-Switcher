@@ -633,13 +633,6 @@ func (p Parsed) IsListCommand() bool {
 	}
 }
 
-// RunsBeforeSingleton reports argv handled and exited before the singleton mutex
-// is taken. --clean-legacy-install belongs here because the running instance
-// spawns it elevated and waits: taking the mutex would deadlock the pair.
-func (p Parsed) RunsBeforeSingleton() bool {
-	return p.IsListCommand() || p.Kind == KindCleanLegacyInstall
-}
-
 // SubPageRoutes maps --open-page values that name a sub-page rather than a
 // platform. A restart-as-admin from one of those pages has to land back where
 // the user was, and "Steam" alone would drop them on the account list.

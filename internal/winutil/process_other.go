@@ -23,10 +23,6 @@ func IsProcessElevated() bool {
 	return false
 }
 
-func StartAsDesktopUser(exe string, args []string, opts StartOpts) error {
-	return ErrUnsupported
-}
-
 func SnapshotRunningExeBasenames() (map[string]struct{}, error) {
 	return map[string]struct{}{}, nil
 }

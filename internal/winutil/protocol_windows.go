@@ -11,17 +11,6 @@ import (
 
 const protocolScheme = "tcno"
 
-// IsProtocolRegistered reports whether HKCR\tcno has URL Protocol set (custom URL scheme).
-func IsProtocolRegistered() bool {
-	k, err := registry.OpenKey(registry.CLASSES_ROOT, protocolScheme, registry.QUERY_VALUE)
-	if err != nil {
-		return false
-	}
-	defer k.Close()
-	v, _, err := k.GetStringValue("URL Protocol")
-	return err == nil && strings.TrimSpace(v) != ""
-}
-
 // RegisterProtocol writes HKCR\tcno with Shell\Open\Command pointing at exe with "%1".
 func RegisterProtocol(exePath string) error {
 	exePath = strings.TrimSpace(exePath)

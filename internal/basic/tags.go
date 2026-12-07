@@ -274,12 +274,6 @@ const (
 	ManagedTagCS2NonPrime = "CS2 Non-Prime"
 )
 
-// ManagedTagNames is every tag the app applies on its own. The UI reads it to
-// keep them out of the menus that would let a user remove one by hand.
-func ManagedTagNames() []string {
-	return []string{ManagedTagCS2Cooldown, ManagedTagCS2Prime, ManagedTagCS2NonPrime}
-}
-
 // managedTagColors are fixed rather than random. RemoveTagFromAccount prunes a
 // definition the moment its last account loses it, so a managed tag is created
 // and destroyed repeatedly - a colour that changed each time would look broken.

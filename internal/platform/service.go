@@ -356,18 +356,6 @@ func sanitizeHexColor(value string) string {
 	return strings.ToLower(s)
 }
 
-func ResolvePlatformsJSONPath(exeDir string) (string, error) {
-	s, err := loadSettings(exeDir)
-	if err != nil {
-		return "", err
-	}
-	return resolvePlatformsPath(exeDir, s), nil
-}
-
-func (p *PlatformService) resolvePlatformsPath(exeDir string, s AppSettings) string {
-	return resolvePlatformsPath(exeDir, s)
-}
-
 func resolvePlatformsPath(exeDir string, s AppSettings) string {
 	if rel := strings.TrimSpace(s.PlatformsJSONPath); rel != "" {
 		if filepath.IsAbs(rel) {

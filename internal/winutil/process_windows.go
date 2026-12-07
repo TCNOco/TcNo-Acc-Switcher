@@ -36,7 +36,6 @@ var (
 	procGetWindow                = modUser32.NewProc("GetWindow")
 	procGetForegroundWindow      = modUser32.NewProc("GetForegroundWindow")
 	procPostMessageW             = modUser32.NewProc("PostMessageW")
-	procSendMessageW             = modUser32.NewProc("SendMessageW")
 	procGetClassNameW            = modUser32.NewProc("GetClassNameW")
 	procSendInput                = modUser32.NewProc("SendInput")
 	procSetForegroundWindow      = modUser32.NewProc("SetForegroundWindow")
@@ -106,10 +105,4 @@ func IsProcessElevated() bool {
 	}
 	defer tok.Close()
 	return tok.IsElevated()
-}
-
-// StartAsDesktopUser is exported for callers that always want non-inherited launch.
-func StartAsDesktopUser(exe string, args []string, opts StartOpts) error {
-	opts.AsDesktopUser = true
-	return Start(exe, args, opts)
 }

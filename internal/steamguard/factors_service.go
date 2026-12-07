@@ -633,16 +633,6 @@ func pairsPasswordWithSecurityKey(slots []vault.SlotInfo) bool {
 	return false
 }
 
-func passwordOnlySlotIDs(slots []vault.SlotInfo) []string {
-	var ids []string
-	for _, slot := range slots {
-		if len(slot.Factors) == 1 && slot.Factors[0] == vault.FactorPassword {
-			ids = append(ids, slot.ID)
-		}
-	}
-	return ids
-}
-
 // RemoveVaultFactor drops one enrolled way in.
 //
 // The vault itself refuses only to remove the very last slot. The rules that

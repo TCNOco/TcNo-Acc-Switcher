@@ -233,12 +233,6 @@ func IsProcessElevated() bool {
 	return os.Geteuid() == 0
 }
 
-// StartAsDesktopUser has no Unix counterpart: Start never elevates, so there is
-// no elevation to drop.
-func StartAsDesktopUser(exe string, args []string, opts StartOpts) error {
-	return ErrUnsupported
-}
-
 // SnapshotRunningExeBasenames returns running executable names, lowercased.
 func SnapshotRunningExeBasenames() (map[string]struct{}, error) {
 	out := map[string]struct{}{}

@@ -59,22 +59,6 @@ func currentUserForTask() (name, sid string, err error) {
 	return u.Username, u.Uid, nil
 }
 
-// StartupTrayTaskExists reports whether the elevated logon task is registered for
-// the current user. Querying needs no elevation, unlike creating and deleting.
-func StartupTrayTaskExists() (bool, error) {
-	name, _, err := currentUserForTask()
-	if err != nil {
-		return false, err
-	}
-	if _, err := runSchtasks("/Query", "/TN", startupTrayTaskName(name)); err != nil {
-		if isTaskNotFound(err) {
-			return false, nil
-		}
-		return false, err
-	}
-	return true, nil
-}
-
 // SetStartupTrayTask registers or removes the logon task that starts the tray
 // elevated. Both creating and deleting a HighestAvailable task require the
 // current process to be elevated.

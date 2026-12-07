@@ -73,8 +73,3 @@ func IsDefaultUserDataDir(dir, exeDir string) bool {
 	}
 	return false
 }
-
-// IsExeRootPath reports whether path is {exeDir}/TcNo-Acc-Switcher.settings.json.
-func IsExeRootPath(exeDir, path string) bool {
-	return strings.EqualFold(filepath.Clean(path), filepath.Join(filepath.Clean(exeDir), FileName))
-}

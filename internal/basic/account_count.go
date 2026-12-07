@@ -27,18 +27,3 @@ func CountsFor(platformKey string) PlatformCounts {
 		TaggedAccounts: len(f.AccountTags),
 	}
 }
-
-// CountSavedAccounts returns the number of accounts stored for a basic platform (from ids.json).
-func CountSavedAccounts(platformKey string) int {
-	return CountsFor(platformKey).Accounts
-}
-
-// CountTags returns the number of tag definitions stored for a platform (from ids.json).
-func CountTags(platformKey string) int {
-	return CountsFor(platformKey).Tags
-}
-
-// CountTaggedAccounts returns the number of accounts with at least one tag (from ids.json).
-func CountTaggedAccounts(platformKey string) int {
-	return CountsFor(platformKey).TaggedAccounts
-}

@@ -113,20 +113,6 @@ func normalizePlatformArtKey(s string) string {
 	return b.String()
 }
 
-// PlatformArtStemMatchesKey reports whether a filename stem under img/platform
-// corresponds to the given platform key from Platforms.json.
-func PlatformArtStemMatchesKey(stem, platformKey string) bool {
-	key := strings.TrimSpace(platformKey)
-	stem = strings.TrimSpace(stem)
-	if key == "" || stem == "" {
-		return false
-	}
-	if strings.EqualFold(stem, key) {
-		return true
-	}
-	return normalizePlatformArtKey(stem) == normalizePlatformArtKey(key)
-}
-
 // FindPlatformArt resolves img/platform/<name>.{svg,png} from embedded dist (case-insensitive stem match).
 func FindPlatformArt(platformKey string) (svg []byte, png []byte, err error) {
 	rootFS, ok := embeddedFS()

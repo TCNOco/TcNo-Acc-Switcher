@@ -72,17 +72,3 @@ func emitEvent(name string, value bool) {
 	}
 	app.Event.Emit(name, value)
 }
-
-// StopScreenCoverWatch releases the hooks. Called on shutdown.
-func StopScreenCoverWatch() {
-	screenCover.mu.Lock()
-	stop, stopGame := screenCover.stop, screenCover.stopGame
-	screenCover.stop, screenCover.stopGame = nil, nil
-	screenCover.mu.Unlock()
-	if stop != nil {
-		stop()
-	}
-	if stopGame != nil {
-		stopGame()
-	}
-}

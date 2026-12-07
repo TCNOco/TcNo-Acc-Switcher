@@ -18,11 +18,6 @@ import (
 	"golang.org/x/net/html"
 )
 
-func FetchMiniprofile(ctx context.Context, client *http.Client, steamID64 string, maxAgeDays int) (frameImgURL string, sanitizedHTML string, err error) {
-	frameImgURL, sanitizedHTML, _, err = fetchMiniprofile(ctx, client, steamID64, maxAgeDays)
-	return
-}
-
 func fetchMiniprofile(ctx context.Context, client *http.Client, steamID64 string, maxAgeDays int) (frameImgURL string, sanitizedHTML string, stale bool, err error) {
 	steamID64 = strings.TrimSpace(steamID64)
 	if steamID64 == "" {

@@ -31,7 +31,6 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/windows"
-	"golang.org/x/sys/windows/svc"
 	"golang.org/x/sys/windows/svc/mgr"
 
 	"TcNo-Acc-Switcher/internal/winutil"
@@ -687,21 +686,6 @@ func runSpawn() {
 	})
 }
 
-func stopWindowsService(name string) error {
-	m, err := mgr.Connect()
-	if err != nil {
-		return err
-	}
-	defer m.Disconnect()
-	s, err := m.OpenService(name)
-	if err != nil {
-		return err
-	}
-	defer s.Close()
-	_, err = s.Control(svc.Stop)
-	return err
-}
-
 var jsonOut = flag.String("json", "", "write span data to this JSON file")
 
 func main() {
@@ -778,5 +762,4 @@ func main() {
 		fmt.Println("unknown mode")
 		os.Exit(2)
 	}
-	_ = stopWindowsService
 }
