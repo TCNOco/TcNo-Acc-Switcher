@@ -16,7 +16,8 @@ func (platformHardener) HardenDir(path string) error  { return hardenWindowsPath
 func (platformHardener) HardenFile(path string) error { return hardenWindowsPath(path) }
 
 func hardenWindowsPath(path string) error {
-	token, err := windows.OpenCurrentProcessToken()
+	var token windows.Token
+	err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY, &token)
 	if err != nil {
 		return fmt.Errorf("%w: open process token: %v", ErrHardeningUnsupported, err)
 	}

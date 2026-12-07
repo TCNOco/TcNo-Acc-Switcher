@@ -200,7 +200,9 @@ func encryptPasswordPKCS1v15(publicKey rsa.PublicKey, password []byte) (string, 
 		len(password) > publicKey.Size()-11 {
 		return "", protocolError(CodeInvalidRequest, StateInvalid)
 	}
-	ciphertext, err := rsa.EncryptPKCS1v15(rand.Reader, &publicKey, password)
+	// Steam's password login only accepts PKCS #1 v1.5 padding, so the deprecated
+	// call is the protocol, not a choice.
+	ciphertext, err := rsa.EncryptPKCS1v15(rand.Reader, &publicKey, password) //nolint:staticcheck // required by Steam
 	if err != nil {
 		wipeBytes(ciphertext)
 		return "", protocolError(CodeEntropy, StateFailed)
