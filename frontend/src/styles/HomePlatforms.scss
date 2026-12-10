@@ -21,7 +21,11 @@
   flex-direction: row;
   flex-wrap: wrap;
   gap: 0.65rem;
+  /* Centre the rows vertically while they fit; `safe` drops back to the top once
+     they overflow, so the scroll still starts at the first row instead of
+     clipping it above the scroll origin. The plain value is the fallback. */
   align-content: flex-start;
+  align-content: safe center;
   justify-content: center;
   padding: 0.25rem;
 }
