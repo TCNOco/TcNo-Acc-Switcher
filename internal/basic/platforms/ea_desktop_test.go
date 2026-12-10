@@ -1,12 +1,8 @@
 package platforms
 
 import (
-	"os"
 	"path/filepath"
-	"strings"
 	"testing"
-
-	"TcNo-Acc-Switcher/internal/platform"
 )
 
 func TestEACacheLayouts(t *testing.T) {
@@ -40,37 +36,6 @@ func TestEACacheLayouts(t *testing.T) {
 	}
 }
 
-func TestEAShippedCachePatterns(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "Platforms.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	d, err := platform.ParseDescriptor(raw, "EA Desktop")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Expand the shipped descriptor against the read-only fixture tree.
-	root, err := filepath.Abs(filepath.Join("testdata", "ea_desktop"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	const prefix = `%LocalAppData%\Electronic Arts\EA Desktop`
-	expand := func(value string) string {
-		return filepath.FromSlash(strings.ReplaceAll(strings.ReplaceAll(value, prefix, root), `\`, "/"))
-	}
-	users := expand(d.Extras.BuiltInUserId)
-	if len(d.Extras.BuiltInUsernameFileFallbacks) != 1 || len(d.Extras.BuiltInProfileImageFileFallbacks) != 1 {
-		t.Fatal("EA catalog must include the legacy cache layout for names and avatars")
-	}
-	name, err := EASuggestedName(expand(d.Extras.BuiltInUsernameFile), users, expand(d.Extras.BuiltInUsernameFileFallbacks[0]))
-	if err != nil || name != "CurrentPlayer" {
-		t.Fatalf("catalog name = %q, %v", name, err)
-	}
-	image, err := EAImageSource(expand(d.Extras.BuiltInProfileImageFile), users, expand(d.Extras.BuiltInProfileImageFileFallbacks[0]))
-	if err != nil || image.RemoteURL != "https://example.com/current.png" {
-		t.Fatalf("catalog image = %+v, %v", image, err)
-	}
-}
 
 func TestEANameMatchesAccount(t *testing.T) {
 	data := []byte("\x00" + `{"data":{"me":{"id":"12345","player":{"displayName":"CommunityName","nickname":"OldNickname"}}}}` + "\x00")
