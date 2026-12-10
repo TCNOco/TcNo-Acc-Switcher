@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 	"unicode/utf16"
@@ -29,14 +30,41 @@ const (
 
 const shellLinkHeaderSize = 76
 
+// LnkDetails is what a .lnk file says to start: the fields of a shortcut's Properties tab.
+type LnkDetails struct {
+	Target       string
+	Arguments    string
+	WorkingDir   string
+	IconLocation string
+}
+
+// ReadLnkDetails reads a .lnk file's target, arguments, start-in folder and icon.
+func ReadLnkDetails(lnkPath string) (LnkDetails, error) {
+	if lnkPath == "" {
+		return LnkDetails{}, fmt.Errorf("empty shortcut path")
+	}
+	b, err := os.ReadFile(lnkPath)
+	if err != nil {
+		return LnkDetails{}, err
+	}
+	return parseLnkDetails(b)
+}
+
 // parseLnk parses a Windows .lnk file (MS-SHLLINK) and returns TargetPath, Arguments, IconLocation.
 func parseLnk(data []byte) (target string, arguments string, iconLocation string, err error) {
+	d, err := parseLnkDetails(data)
+	return d.Target, d.Arguments, d.IconLocation, err
+}
+
+func parseLnkDetails(data []byte) (LnkDetails, error) {
+	var target, arguments, iconLocation string
+	var err error
 	if len(data) < shellLinkHeaderSize {
-		return "", "", "", errors.New("lnk: file too short")
+		return LnkDetails{}, errors.New("lnk: file too short")
 	}
 	hdrSize := int(binary.LittleEndian.Uint32(data[0:4]))
 	if hdrSize < shellLinkHeaderSize || hdrSize > len(data) {
-		return "", "", "", fmt.Errorf("lnk: invalid HeaderSize %d", hdrSize)
+		return LnkDetails{}, fmt.Errorf("lnk: invalid HeaderSize %d", hdrSize)
 	}
 	linkFlags := binary.LittleEndian.Uint32(data[20:24])
 
@@ -45,23 +73,23 @@ func parseLnk(data []byte) (target string, arguments string, iconLocation string
 
 	if linkFlags&lnkHasLinkTargetIDList != 0 {
 		if off+2 > len(data) {
-			return "", "", "", errors.New("lnk: truncated LinkTargetIDList")
+			return LnkDetails{}, errors.New("lnk: truncated LinkTargetIDList")
 		}
 		idListSize := int(binary.LittleEndian.Uint16(data[off : off+2]))
 		off += 2
 		if idListSize < 0 || off+idListSize > len(data) {
-			return "", "", "", errors.New("lnk: invalid LinkTargetIDList size")
+			return LnkDetails{}, errors.New("lnk: invalid LinkTargetIDList size")
 		}
 		off += idListSize
 	}
 
 	if linkFlags&lnkHasLinkInfo != 0 {
 		if off+4 > len(data) {
-			return "", "", "", errors.New("lnk: truncated LinkInfo")
+			return LnkDetails{}, errors.New("lnk: truncated LinkInfo")
 		}
 		liSize := int(binary.LittleEndian.Uint32(data[off : off+4]))
 		if liSize < 4 || off+liSize > len(data) {
-			return "", "", "", errors.New("lnk: invalid LinkInfo size")
+			return LnkDetails{}, errors.New("lnk: invalid LinkInfo size")
 		}
 		linkInfo = data[off : off+liSize]
 		off += liSize
@@ -103,31 +131,31 @@ func parseLnk(data []byte) (target string, arguments string, iconLocation string
 
 	if linkFlags&lnkHasName != 0 {
 		if _, err = readStr(); err != nil {
-			return "", "", "", err
+			return LnkDetails{}, err
 		}
 	}
 	if linkFlags&lnkHasRelativePath != 0 {
 		relPath, err = readStr()
 		if err != nil {
-			return "", "", "", err
+			return LnkDetails{}, err
 		}
 	}
 	if linkFlags&lnkHasWorkingDir != 0 {
 		workDir, err = readStr()
 		if err != nil {
-			return "", "", "", err
+			return LnkDetails{}, err
 		}
 	}
 	if linkFlags&lnkHasArguments != 0 {
 		arguments, err = readStr()
 		if err != nil {
-			return "", "", "", err
+			return LnkDetails{}, err
 		}
 	}
 	if linkFlags&lnkHasIconLocation != 0 {
 		iconLocation, err = readStr()
 		if err != nil {
-			return "", "", "", err
+			return LnkDetails{}, err
 		}
 	}
 
@@ -145,7 +173,12 @@ func parseLnk(data []byte) (target string, arguments string, iconLocation string
 		}
 	}
 
-	return strings.TrimSpace(target), strings.TrimSpace(arguments), strings.TrimSpace(iconLocation), nil
+	return LnkDetails{
+		Target:       strings.TrimSpace(target),
+		Arguments:    strings.TrimSpace(arguments),
+		WorkingDir:   strings.TrimSpace(workDir),
+		IconLocation: strings.TrimSpace(iconLocation),
+	}, nil
 }
 
 func pathFromLinkInfo(li []byte) string {
