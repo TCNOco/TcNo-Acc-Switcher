@@ -442,6 +442,9 @@
   });
 
   onDestroy(() => {
+    // Lets the backend drop the app catalogue once Steam has gone unused for a
+    // while; coming back before then finds it still loaded.
+    void SteamService.ReleaseSteamAppNames().catch(() => {});
     offShortcutsUpdated?.();
     clearSteamGuardActionAccount();
     resetSteamPageTab();

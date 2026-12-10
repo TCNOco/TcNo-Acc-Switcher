@@ -162,3 +162,30 @@ func TestPreloadSteamAppNamesLoadsCatalogue(t *testing.T) {
 		t.Fatalf("name(730) = %q", got)
 	}
 }
+
+func TestReleaseSteamAppNamesDropsCatalogueUnlessPreloaded(t *testing.T) {
+	writeAppNameCacheForTest(t)
+	restore := steamAppNameMapIdleRelease
+	steamAppNameMapIdleRelease = 20 * time.Millisecond
+	t.Cleanup(func() { steamAppNameMapIdleRelease = restore; cancelSteamAppNameMapRelease() })
+
+	if _, err := getSteamAppNameMapCached(); err != nil {
+		t.Fatal(err)
+	}
+	// Leaving Steam and coming straight back keeps it.
+	scheduleSteamAppNameMapRelease()
+	preloadSteamAppNames()
+	time.Sleep(80 * time.Millisecond)
+	if steamAppNameMapInMemory() == nil {
+		t.Fatal("a preload after leaving Steam should cancel the release")
+	}
+
+	scheduleSteamAppNameMapRelease()
+	deadline := time.Now().Add(5 * time.Second)
+	for steamAppNameMapInMemory() != nil {
+		if time.Now().After(deadline) {
+			t.Fatal("the catalogue was never released")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}

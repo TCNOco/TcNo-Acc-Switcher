@@ -253,7 +253,16 @@ var (
 	steamAppNameMapLoadMu sync.Mutex
 
 	steamAppNameMapPreloading atomic.Bool
+
+	steamAppNameMapReleaseMu    sync.Mutex
+	steamAppNameMapReleaseTimer *time.Timer
 )
+
+// steamAppNameMapIdleRelease is how long the catalogue stays loaded after the
+// Steam switcher closes. A quick look at another platform and back finds it
+// still in memory; leaving Steam for longer gives its ~8 MB back. Shortened by
+// tests.
+var steamAppNameMapIdleRelease = 60 * time.Second
 
 func parseAppNameMapJSON(raw []byte) (*appNameCatalog, error) {
 	return checkedAppNameCatalog(decodeAppNameCatalogJSON(bytes.NewReader(raw), len(raw)))
@@ -347,7 +356,46 @@ func (s *SteamService) PreloadSteamAppNames() {
 	preloadSteamAppNames()
 }
 
+// ReleaseSteamAppNames is called when the Steam switcher closes. The catalogue
+// is dropped from memory once Steam has gone unused for
+// steamAppNameMapIdleRelease; a preload before then keeps it.
+func (s *SteamService) ReleaseSteamAppNames() {
+	scheduleSteamAppNameMapRelease()
+}
+
+func scheduleSteamAppNameMapRelease() {
+	steamAppNameMapReleaseMu.Lock()
+	defer steamAppNameMapReleaseMu.Unlock()
+	if steamAppNameMapReleaseTimer != nil {
+		steamAppNameMapReleaseTimer.Stop()
+	}
+	var timer *time.Timer
+	timer = time.AfterFunc(steamAppNameMapIdleRelease, func() {
+		steamAppNameMapReleaseMu.Lock()
+		defer steamAppNameMapReleaseMu.Unlock()
+		if steamAppNameMapReleaseTimer != timer {
+			return // cancelled or rescheduled after this one fired
+		}
+		steamAppNameMapReleaseTimer = nil
+		// Whoever is still mid-lookup keeps their reference; the catalogue is
+		// immutable and the GC frees it once they finish.
+		setSteamAppNameMapMemory(nil)
+		steamLog().Info("steam app name map released from memory: Steam unused")
+	})
+	steamAppNameMapReleaseTimer = timer
+}
+
+func cancelSteamAppNameMapRelease() {
+	steamAppNameMapReleaseMu.Lock()
+	defer steamAppNameMapReleaseMu.Unlock()
+	if steamAppNameMapReleaseTimer != nil {
+		steamAppNameMapReleaseTimer.Stop()
+		steamAppNameMapReleaseTimer = nil
+	}
+}
+
 func preloadSteamAppNames() {
+	cancelSteamAppNameMapRelease()
 	if steamAppNameMapInMemory() != nil || !steamAppNameMapPreloading.CompareAndSwap(false, true) {
 		return
 	}
