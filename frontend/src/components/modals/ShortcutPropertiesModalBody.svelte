@@ -81,7 +81,7 @@
   });
 </script>
 
-<div class="modal-block">
+<div class="modal-block shortcut-props">
   <ModalBodyShell html={$t("Shortcut_Properties_Body")} />
 
   <label class="shortcut-props__field">
@@ -158,6 +158,14 @@
 </div>
 
 <style lang="scss">
+  /* A set width, not one taken from the text: the shell sizes the frame from its content
+     before and after it settles, so content-led width visibly jumps as the frame opens.
+     Paths need room, so this is roomy; max-width keeps it inside small windows. */
+  .shortcut-props {
+    width: 48rem;
+    max-width: 100%;
+  }
+
   .shortcut-props__field {
     display: grid;
     gap: 0.3rem;
