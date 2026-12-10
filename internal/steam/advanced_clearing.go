@@ -109,6 +109,7 @@ func (s *SteamService) RunAdvancedClearingAction(action string) (AdvancedClearRe
 		if err := winutil.ErrIfCannotKill(steamKillNames, method); err != nil {
 			return AdvancedClearResult{}, err
 		}
+		stopSteamLaunchWatch()
 		if err := winutil.KillByNameWithOpts(steamKillNames, method, nativeQuitOpts(root)); err != nil {
 			appendLine("Warning: " + err.Error())
 		}

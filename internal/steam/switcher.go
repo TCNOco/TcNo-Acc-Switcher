@@ -121,6 +121,7 @@ func SwapToAccount(steamID64 string, personaState int, extraLaunchArgs []string)
 		platform.EmitActionBarStatusI18nPlatform("Status_ClosingPlatformFailed", "Steam")
 		return err
 	}
+	stopSteamLaunchWatch()
 	if closeErr := winutil.KillByNameWithOpts(steamKillNames, winutil.ClosingMethod(st.ClosingMethod), nativeQuitOpts(root)); closeErr != nil {
 		attempt.Warning("close_steam", closeErr)
 		steamLog().Warn("kill steam processes", slog.Any("err", closeErr))
@@ -180,6 +181,7 @@ func SwapToAccount(steamID64 string, personaState int, extraLaunchArgs []string)
 	if err := winutil.Start(exe, args, opts); err != nil {
 		return err
 	}
+	watchSteamLaunch(exe, args, opts)
 	attempt.Note(map[string]any{"steam_process_observed_after_launch": steamIsRunning()})
 	result = "launch_requested_login_unverified"
 	tray.MaybeHideMainWindow()
