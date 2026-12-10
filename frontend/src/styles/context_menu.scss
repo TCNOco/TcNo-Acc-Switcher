@@ -74,6 +74,8 @@
             cursor: pointer;
             position: relative;
             z-index: 1;
+            /* The global button rule in UI.scss sets nowrap; menu rows must wrap inside the menu. */
+            white-space: normal;
             overflow-wrap: break-word;
         }
 
