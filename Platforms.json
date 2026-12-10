@@ -619,10 +619,10 @@
         "%LocalAppData%\\Rockstar Games\\Launcher\\svc_events.json": "lad_svc_events.json",
         "%LocalAppData%\\Rockstar Games\\Launcher\\CrashLogs\\settings.dat": "settings.dat",
         "%LocalAppData%\\Rockstar Games\\Social Club\\ipc.log": "ipc.log",
-        "%LocalAppData%\\Rockstar Games\\Social Club\\socialclub_launcher.log": "socialclub_launcher.log",
-        "%LocalAppData%\\Rockstar Games\\Social Club\\Cache\\Images\\AvatarCache\\cache.dat": "AvatarCache.dat",
+        "%Documents%\\Rockstar Games\\Social Club\\socialclub_launcher.log": "socialclub_launcher.log",
+        "%Documents%\\Rockstar Games\\Social Club\\Cache\\Images\\AvatarCache\\cache.dat": "AvatarCache.dat",
         "%LocalAppData%\\Rockstar Games\\Social Club\\Launcher\\Renderer\\*": "Renderer\\",
-        "%LocalAppData%\\Rockstar Games\\Social Club\\Profiles\\*": "Profiles\\",
+        "%Documents%\\Rockstar Games\\Social Club\\Profiles\\*": "Profiles\\",
         "%ProgramData%\\Rockstar Games\\TcNoAccSwitcher-ID.instance": "TcNoAccSwitcher-ID.instance"
       },
       "Extras": {
