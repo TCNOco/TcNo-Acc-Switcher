@@ -24,6 +24,9 @@ func RunShortcut(platformKey, fileName string, admin bool) error {
 	if !isShortcutFile(fileName) {
 		return fmt.Errorf("not a shortcut file")
 	}
+	if o := shortcutOverride(platformKey, fileName); o != nil {
+		return runShortcutOverride(platformKey, o, admin)
+	}
 	full, err := resolveShortcutPath(platformKey, fileName)
 	if err != nil {
 		return err

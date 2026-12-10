@@ -44,6 +44,19 @@ type platformSettingsCacheEntry struct {
 type GameShortcutEntry struct {
 	FileName string `json:"fileName"`
 	Pinned   bool   `json:"pinned"`
+	// Override replaces what the shortcut file starts. The file itself is left as imported,
+	// so a rescan that copies a fresh one over it cannot undo the user's edit, and
+	// clearing Override is a full revert.
+	Override *ShortcutOverride `json:"override,omitempty"`
+}
+
+// ShortcutOverride is a user's edit of a shortcut's target, arguments and start-in folder.
+// Treat it as immutable: replace the pointer, never edit through it, since settings
+// copies share it.
+type ShortcutOverride struct {
+	Target     string `json:"target"`
+	Arguments  string `json:"arguments,omitempty"`
+	WorkingDir string `json:"workingDir,omitempty"`
 }
 
 // UnmarshalJSON accepts alternate JSON key casing for FileName and Pinned.
@@ -62,6 +75,16 @@ func (e *GameShortcutEntry) UnmarshalJSON(data []byte) error {
 			if e.FileName != "" {
 				break
 			}
+		}
+	}
+	if raw, ok := m["override"].(map[string]any); ok {
+		var o ShortcutOverride
+		o.Target, _ = raw["target"].(string)
+		o.Arguments, _ = raw["arguments"].(string)
+		o.WorkingDir, _ = raw["workingDir"].(string)
+		o.Target = strings.TrimSpace(o.Target)
+		if o.Target != "" {
+			e.Override = &o
 		}
 	}
 	for _, k := range []string{"pinned", "Pinned"} {

@@ -46,6 +46,13 @@ func (s *Service) buildDTOs(platformKey string) ([]ShortcutDTO, error) {
 			continue
 		}
 		low := strings.ToLower(fn)
+		customized := e.Override != nil && e.Override.Target != ""
+		target := ""
+		if customized {
+			target = overrideTargetExe(e.Override)
+		} else {
+			target = shortcutTargetExe(platformKey, fn)
+		}
 		out = append(out, ShortcutDTO{
 			FileName:      fn,
 			DisplayName:   removeShortcutExt(fn),
@@ -53,7 +60,8 @@ func (s *Service) buildDTOs(platformKey string) ([]ShortcutDTO, error) {
 			Pinned:        e.Pinned,
 			IsPlatformExe: false,
 			IsURL:         strings.HasSuffix(low, ".url"),
-			TargetExe:     shortcutTargetExe(platformKey, fn),
+			TargetExe:     target,
+			Customized:    customized,
 		})
 	}
 	return out, nil
@@ -216,8 +224,13 @@ func (s *Service) SaveShortcutOrder(platformKey string, pinned, dropdown []strin
 		return err
 	}
 	want := make(map[string]struct{}, len(cur))
+	overrides := make(map[string]*platform.ShortcutOverride)
 	for _, e := range cur {
-		want[strings.ToLower(strings.TrimSpace(e.FileName))] = struct{}{}
+		low := strings.ToLower(strings.TrimSpace(e.FileName))
+		want[low] = struct{}{}
+		if e.Override != nil {
+			overrides[low] = e.Override
+		}
 	}
 	seen := make(map[string]struct{})
 	var norm []platform.GameShortcutEntry
@@ -234,7 +247,7 @@ func (s *Service) SaveShortcutOrder(platformKey string, pinned, dropdown []strin
 			return fmt.Errorf("duplicate shortcut: %s", fn)
 		}
 		seen[low] = struct{}{}
-		norm = append(norm, platform.GameShortcutEntry{FileName: fn, Pinned: true})
+		norm = append(norm, platform.GameShortcutEntry{FileName: fn, Pinned: true, Override: overrides[low]})
 	}
 	for _, raw := range dropdown {
 		fn := filepath.Base(strings.TrimSpace(raw))
@@ -249,7 +262,7 @@ func (s *Service) SaveShortcutOrder(platformKey string, pinned, dropdown []strin
 			return fmt.Errorf("duplicate shortcut: %s", fn)
 		}
 		seen[low] = struct{}{}
-		norm = append(norm, platform.GameShortcutEntry{FileName: fn, Pinned: false})
+		norm = append(norm, platform.GameShortcutEntry{FileName: fn, Pinned: false, Override: overrides[low]})
 	}
 	if len(seen) != len(want) {
 		return fmt.Errorf("order must include every shortcut exactly once")

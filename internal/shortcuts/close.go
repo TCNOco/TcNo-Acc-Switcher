@@ -60,6 +60,14 @@ func shortcutTargetExe(platformKey, fileName string) string {
 	return base
 }
 
+func overrideTargetExe(o *platform.ShortcutOverride) string {
+	base := filepath.Base(platform.ExpandWindowsPath(o.Target))
+	if !strings.HasSuffix(strings.ToLower(base), ".exe") {
+		return ""
+	}
+	return base
+}
+
 // readLnkShortcut is winutil.ReadLnkShortcut behind a variable so tests can
 // count resolves without needing the shell and real .lnk files.
 var readLnkShortcut = winutil.ReadLnkShortcut
@@ -72,7 +80,12 @@ func (s *Service) CloseShortcut(platformKey, fileName string) error {
 	if fileName == "" || fileName == "." || fileName == ".." {
 		return fmt.Errorf("invalid shortcut name")
 	}
-	exe := shortcutTargetExe(platformKey, fileName)
+	var exe string
+	if o := shortcutOverride(platformKey, fileName); o != nil {
+		exe = overrideTargetExe(o)
+	} else {
+		exe = shortcutTargetExe(platformKey, fileName)
+	}
 	if exe == "" {
 		return fmt.Errorf("shortcut does not start a program")
 	}

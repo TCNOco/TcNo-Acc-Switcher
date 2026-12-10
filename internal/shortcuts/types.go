@@ -35,4 +35,6 @@ type ShortcutDTO struct {
 	// TargetExe is the program the shortcut starts, empty when it starts none.
 	// It decides whether closing the shortcut is offered at all.
 	TargetExe string `json:"targetExe"`
+	// Customized is set when the user edited what the shortcut starts.
+	Customized bool `json:"customized"`
 }
