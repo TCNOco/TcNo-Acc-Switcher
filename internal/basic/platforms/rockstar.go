@@ -16,103 +16,82 @@ func RockstarSuggestedName(dataPattern string, fallbackPatterns ...string) (stri
 	return firstCacheValue(dataPattern, fallbackPatterns, parseRockstarNickname)
 }
 
+// rockstarAccountBlock matches the signed-in account record the launcher caches
+// from Social Club, e.g. <RockstarAccount>...<Nickname>...</RockstarAccount>.
+var rockstarAccountBlock = regexp.MustCompile(`(?is)<RockstarAccount>.*?</RockstarAccount>`)
+
+// rockstarField returns every value of tag, those inside an account record first.
+// Cache blobs can interleave NUL bytes, so they are removed before matching.
+func rockstarField(data []byte, tag string) []string {
+	text := string(bytes.ReplaceAll(data, []byte{0}, nil))
+	field := regexp.MustCompile(`(?is)<` + tag + `>([^<]{1,512})</` + tag + `>`)
+	var values []string
+	for _, block := range rockstarAccountBlock.FindAllString(text, -1) {
+		for _, m := range field.FindAllStringSubmatch(block, -1) {
+			values = append(values, m[1])
+		}
+	}
+	for _, m := range field.FindAllStringSubmatch(text, -1) {
+		values = append(values, m[1])
+	}
+	return values
+}
+
+const rockstarAvatarHost = "prod-avatars.akamaized.net"
+
+// parseRockstarAvatarURL prefers the account's own AvatarUrl, which is the
+// picture the player selected, over any avatar URL elsewhere in the cache.
 func parseRockstarAvatarURL(data []byte) string {
-	const host = "prod-avatars.akamaized.net"
-	start := bytes.Index(data, []byte(host))
-	if start < 0 {
-		return ""
-	}
-	i := start
-	for i > 0 {
-		c := data[i-1]
-		if c == ' ' || c == '\n' || c == '\r' || c == '\t' || c == '"' || c == '\'' || c == '<' || c == '>' || c == 0 {
-			break
-		}
-		i--
-	}
-	u := strings.TrimSpace(string(data[i:]))
-	for j, c := range u {
-		if c == ' ' || c == '\n' || c == '\r' || c == '\t' || c == '"' || c == '\'' || c == '<' || c == '>' || c == 0 {
-			u = u[:j]
-			break
-		}
-	}
-	if k := strings.Index(strings.ToLower(u), "https://"); k >= 0 {
-		u = u[k:]
-	} else if k := strings.Index(strings.ToLower(u), "http://"); k >= 0 {
-		u = u[k:]
-	}
-	u = strings.TrimSpace(strings.TrimSuffix(u, "."))
-	if strings.HasPrefix(strings.ToLower(u), "https://") || strings.HasPrefix(strings.ToLower(u), "http://") {
-		if strings.Contains(strings.ToLower(u), host) {
+	for _, v := range rockstarField(data, "AvatarUrl") {
+		if u := rockstarAvatarURL(v); u != "" {
 			return u
 		}
 	}
-	return ""
+	for rest := data; ; {
+		i := bytes.Index(rest, []byte(rockstarAvatarHost))
+		if i < 0 {
+			return ""
+		}
+		start := i
+		for start > 0 && !isURLBoundary(rest[start-1]) {
+			start--
+		}
+		end := i
+		for end < len(rest) && !isURLBoundary(rest[end]) {
+			end++
+		}
+		if u := rockstarAvatarURL(string(rest[start:end])); u != "" {
+			return u
+		}
+		rest = rest[end:]
+	}
+}
+
+func isURLBoundary(c byte) bool {
+	return c == ' ' || c == '\n' || c == '\r' || c == '\t' || c == '"' || c == '\'' || c == '<' || c == '>' || c == 0
+}
+
+// rockstarAvatarURL returns s trimmed to its http(s) URL if it points at the avatar host.
+func rockstarAvatarURL(s string) string {
+	lower := strings.ToLower(s)
+	k := strings.Index(lower, "https://")
+	if k < 0 {
+		k = strings.Index(lower, "http://")
+	}
+	if k < 0 {
+		return ""
+	}
+	u := strings.TrimSuffix(strings.TrimSpace(s[k:]), ".")
+	if !strings.Contains(strings.ToLower(u), rockstarAvatarHost) {
+		return ""
+	}
+	return u
 }
 
 func parseRockstarNickname(data []byte) string {
-	// Cache blobs sometimes store XML-like text with interleaved NUL bytes.
-	// Normalize first so tag matching works reliably.
-	data = bytes.ReplaceAll(data, []byte{0}, nil)
-	asText := string(data)
-	// Prefer extracting from a complete RockstarAccount XML block to avoid
-	// false-positive tag-like byte sequences in binary cache sections.
-	re := regexp.MustCompile(`(?is)<RockstarAccount>.*?<Nickname>([^<]{1,64})</Nickname>.*?</RockstarAccount>`)
-	matches := re.FindAllStringSubmatch(asText, -1)
-	for _, m := range matches {
-		if len(m) < 2 {
-			continue
-		}
-		if v := cleanCandidateName(m[1]); isLikelyNickname(v) {
+	for _, v := range rockstarField(data, "Nickname") {
+		if v := cleanCandidateName(v); isLikelyNickname(v) {
 			return v
-		}
-	}
-	const (
-		accOpen   = "<rockstaraccount>"
-		accClose  = "</rockstaraccount>"
-		nickOpen  = "<nickname>"
-		nickClose = "</nickname>"
-	)
-	lower := bytes.ToLower(data)
-	searchFrom := data
-	searchFromLower := lower
-	for {
-		accStart := bytes.Index(searchFromLower, []byte(accOpen))
-		if accStart < 0 {
-			break
-		}
-		searchFrom = searchFrom[accStart:]
-		searchFromLower = searchFromLower[accStart:]
-		accEnd := bytes.Index(searchFromLower, []byte(accClose))
-		if accEnd < 0 {
-			break
-		}
-		block := searchFrom[:accEnd+len(accClose)]
-		blockLower := searchFromLower[:accEnd+len(accClose)]
-		nickStart := bytes.Index(blockLower, []byte(nickOpen))
-		if nickStart >= 0 {
-			rest := block[nickStart+len(nickOpen):]
-			restLower := blockLower[nickStart+len(nickOpen):]
-			nickEnd := bytes.Index(restLower, []byte(nickClose))
-			if nickEnd >= 0 {
-				if v := cleanCandidateName(string(rest[:nickEnd])); isLikelyNickname(v) {
-					return v
-				}
-			}
-		}
-		searchFrom = searchFrom[accEnd+len(accClose):]
-		searchFromLower = searchFromLower[accEnd+len(accClose):]
-	}
-	// Fallback: some cache records may contain <Nickname> outside a full <RockstarAccount> block.
-	if nickStart := bytes.Index(lower, []byte(nickOpen)); nickStart >= 0 {
-		rest := data[nickStart+len(nickOpen):]
-		restLower := lower[nickStart+len(nickOpen):]
-		if nickEnd := bytes.Index(restLower, []byte(nickClose)); nickEnd >= 0 {
-			v := cleanCandidateName(string(rest[:nickEnd]))
-			if isLikelyNickname(v) {
-				return v
-			}
 		}
 	}
 	return ""
