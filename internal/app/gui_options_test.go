@@ -77,6 +77,18 @@ func TestMainWindowOptionsPreserveStartupPlacement(t *testing.T) {
 	}
 }
 
+// A window rebuilt after being closed in the tray is rebuilt because something
+// is showing it, even in an app that was started in the tray.
+func TestRebuiltMainWindowOptionsAreNeverHidden(t *testing.T) {
+	opts := rebuiltMainWindowOptions(platform.AppSettings{}, cli.Parsed{StartInTray: true})
+	if opts.Hidden {
+		t.Fatal("rebuilt main window would start hidden")
+	}
+	if opts.Name != "main" {
+		t.Fatalf("rebuilt main window is named %q; Steam Guard finds it as \"main\"", opts.Name)
+	}
+}
+
 func TestGitHubUpdaterConfigUsesPrereleasePreference(t *testing.T) {
 	stable := githubUpdaterConfig(platform.AppSettings{})
 	if stable.Prerelease {

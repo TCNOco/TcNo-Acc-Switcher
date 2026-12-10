@@ -31,12 +31,23 @@ import (
 type Deps struct {
 	SwapBasic func(platformKey, uniqueID string) error
 	SwapSteam func(steamID64 string, personaState int) error
+	// QuitAfterClose is called once the main window closes for good rather
+	// than to the tray. Set where closing the last window does not end the app
+	// by itself.
+	QuitAfterClose func()
+}
+
+// MainWindow is the main window as the tray sees it. The window itself may be
+// closed while the app sits in the tray, so the tray never holds it.
+type MainWindow interface {
+	// Show brings the main window to the front, rebuilding it if it was closed.
+	Show()
 }
 
 // Manager owns the Wails system tray and menu rebuilds.
 type Manager struct {
 	app     *application.App
-	win     *application.WebviewWindow
+	win     MainWindow
 	systray *application.SystemTray
 	deps    Deps
 
@@ -44,7 +55,7 @@ type Manager struct {
 }
 
 // NewManager constructs a tray manager (does not Run the tray yet).
-func NewManager(app *application.App, win *application.WebviewWindow, deps Deps) *Manager {
+func NewManager(app *application.App, win MainWindow, deps Deps) *Manager {
 	return &Manager{app: app, win: win, deps: deps}
 }
 
@@ -58,13 +69,17 @@ func (m *Manager) IsQuitting() bool {
 	return m.quitting.Load()
 }
 
-// RegisterCloseHook intercepts window close to optionally hide to tray instead of destroying the window.
-func (m *Manager) RegisterCloseHook() {
-	if m.win == nil {
+// RegisterCloseHook intercepts closing win to optionally hide it to the tray
+// instead of destroying it. released reports whether this close is the app
+// closing the window itself to free memory while it sits in the tray, which
+// must go through. Called for every main window, since one closed in the tray is
+// replaced by a new one.
+func (m *Manager) RegisterCloseHook(win *application.WebviewWindow, released func() bool) {
+	if win == nil {
 		return
 	}
-	m.win.RegisterHook(events.Common.WindowClosing, func(ev *application.WindowEvent) {
-		if m.IsQuitting() {
+	win.RegisterHook(events.Common.WindowClosing, func(ev *application.WindowEvent) {
+		if m.IsQuitting() || (released != nil && released()) {
 			return
 		}
 		exeDir, err := platform.ResolveExeDir()
@@ -82,7 +97,7 @@ func (m *Manager) RegisterCloseHook() {
 			return
 		}
 		ev.Cancel()
-		m.win.Hide()
+		win.Hide()
 	})
 }
 
@@ -91,6 +106,10 @@ func (m *Manager) closeWithoutTray() {
 	if m.systray != nil {
 		m.systray.Destroy()
 		m.systray = nil
+	}
+	if m.deps.QuitAfterClose != nil {
+		// Async, so the close this hook is part of finishes first.
+		application.InvokeAsync(m.deps.QuitAfterClose)
 	}
 }
 
@@ -285,7 +304,7 @@ func (m *Manager) trayTranslator() func(string, map[string]string) string {
 
 func (m *Manager) showHome() {
 	if m.win != nil {
-		m.win.Show().Focus()
+		m.win.Show()
 	}
 	if m.app != nil {
 		_ = m.app.Event.Emit("navigate", `{"page":"home"}`)

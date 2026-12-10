@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	buildinfo "TcNo-Acc-Switcher/build"
@@ -116,6 +117,36 @@ func mainWindowOptions(guiSettings platform.AppSettings, parsed cli.Parsed) appl
 		winOpts.InitialPosition = application.WindowCentered
 	}
 	return winOpts
+}
+
+// releasesMainWindowInTray is whether the main window is closed after sitting in
+// the tray, to end its WebView2 processes; see mainWindowTrayRelease. Windows
+// only: it is the platform measured, and the one whose apps quit on their last
+// window closing only by option.
+const releasesMainWindowInTray = runtime.GOOS == "windows"
+
+// rebuiltMainWindowOptions is mainWindowOptions for a main window rebuilt after
+// being closed in the tray: from the settings as they are now, so it opens where
+// it was last left, and never hidden, since something is showing it.
+func rebuiltMainWindowOptions(startup platform.AppSettings, parsed cli.Parsed) application.WebviewWindowOptions {
+	parsed.StartInTray = false
+	opts := mainWindowOptions(currentGUISettings(startup), parsed)
+	opts.Hidden = false
+	return opts
+}
+
+// currentGUISettings reads the settings from disk, falling back to those read at
+// startup.
+func currentGUISettings(startup platform.AppSettings) platform.AppSettings {
+	exeDir, err := platform.ResolveExeDir()
+	if err != nil {
+		return startup
+	}
+	s, err := platform.LoadAppSettings(exeDir)
+	if err != nil {
+		return startup
+	}
+	return s
 }
 
 func applyWindowSecurityPolicy(options *application.WebviewWindowOptions, development bool) {
@@ -226,6 +257,9 @@ func RunGUI(params RunGUIParams) {
 			ProgramName: linuxProgramName,
 		},
 	}
+	// The main window is closed while it sits in the tray; that must not count
+	// as the app's last window closing.
+	appOpts.Windows.DisableQuitOnLastWindowClosed = releasesMainWindowInTray
 	configurePlatformSecurityLifecycle(&appOpts, lifecycle)
 	if runtime.GOOS == "windows" {
 		if cacheDir, err := paths.WebViewCacheDir(); err != nil {
@@ -296,44 +330,73 @@ func RunGUI(params RunGUIParams) {
 	}
 
 	winOpts := mainWindowOptions(guiSettings, parsed)
-	win := wailsApp.Window.NewWithOptions(winOpts)
-	if !platform.InGamescopeSession() {
-		registerWindowPlacement(wailsApp, win, disp.PlatformSvc, platform.SavedWindowPlacement(guiSettings))
-	}
-	registerInitialInterfaceScale(win, guiSettings.InterfaceScale)
-	platform.SetInterfaceScaleHandler(func(scale float64) {
-		application.InvokeAsync(func() { applyInterfaceScale(win, scale) })
-	})
-	defer platform.SetInterfaceScaleHandler(nil)
-	screenprivacy.Follow(win)
-	registerNotificationResponseHandler(wailsApp, win, notifier)
-	registerControllerInputGating(win, params.ControllerInput, !winOpts.Hidden)
-	win.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
-		files := event.Context().DroppedFiles()
-		if len(files) == 0 {
-			return
+	// The interface scale can change while the app runs; a window rebuilt after
+	// being closed in the tray takes the current one.
+	var interfaceScaleMu sync.Mutex
+	interfaceScale := guiSettings.InterfaceScale
+	var trayMgr *tray.Manager
+	var host *mainWindowHost
+	host = newMainWindowHost(wailsApp, func() application.WebviewWindowOptions {
+		return rebuiltMainWindowOptions(guiSettings, parsed)
+	}, func(win *application.WebviewWindow, visible bool) {
+		if !platform.InGamescopeSession() {
+			registerWindowPlacement(wailsApp, win, disp.PlatformSvc, platform.SavedWindowPlacement(currentGUISettings(guiSettings)))
 		}
-		details := event.Context().DropTargetDetails()
-		wailsApp.Event.Emit(shortcuts.FilesDroppedEvent, shortcuts.FilesDroppedPayload{
-			Files: files,
-			Target: shortcuts.FileDropTargetDetails{
-				ElementID: details.ElementID,
-				ClassList: append([]string(nil), details.ClassList...),
-				X:         details.X,
-				Y:         details.Y,
-			},
+		interfaceScaleMu.Lock()
+		scale := interfaceScale
+		interfaceScaleMu.Unlock()
+		registerInitialInterfaceScale(win, scale)
+		screenprivacy.Follow(win)
+		registerControllerInputGating(win, params.ControllerInput, visible)
+		win.OnWindowEvent(events.Common.WindowFilesDropped, func(event *application.WindowEvent) {
+			files := event.Context().DroppedFiles()
+			if len(files) == 0 {
+				return
+			}
+			details := event.Context().DropTargetDetails()
+			wailsApp.Event.Emit(shortcuts.FilesDroppedEvent, shortcuts.FilesDroppedPayload{
+				Files: files,
+				Target: shortcuts.FileDropTargetDetails{
+					ElementID: details.ElementID,
+					ClassList: append([]string(nil), details.ClassList...),
+					X:         details.X,
+					Y:         details.Y,
+				},
+			})
 		})
+		trayMgr.RegisterCloseHook(win, func() bool { return host.Releasing(win) })
 	})
+	mainWindows = host
 
-	trayMgr := tray.NewManager(wailsApp, win, tray.Deps{
+	trayDeps := tray.Deps{
 		SwapBasic: func(platformKey, uniqueID string) error {
 			return disp.BasicSvc.SwapToAccount(platformKey, uniqueID, nil)
 		},
 		SwapSteam: func(steamID64 string, personaState int) error {
 			return disp.SteamSvc.SwapToSteamAccount(steamID64, personaState, nil)
 		},
+	}
+	if releasesMainWindowInTray {
+		// Closing the main window in the tray must not end the app, so closing
+		// it for good has to quit explicitly.
+		trayDeps.QuitAfterClose = wailsApp.Quit
+	}
+	trayMgr = tray.NewManager(wailsApp, host, trayDeps)
+	host.canRelease = func() bool { return releasesMainWindowInTray && !trayMgr.IsQuitting() }
+	host.start(winOpts)
+
+	platform.SetInterfaceScaleHandler(func(scale float64) {
+		interfaceScaleMu.Lock()
+		interfaceScale = scale
+		interfaceScaleMu.Unlock()
+		application.InvokeAsync(func() {
+			if win := host.window(); win != nil {
+				applyInterfaceScale(win, scale)
+			}
+		})
 	})
-	trayMgr.RegisterCloseHook()
+	defer platform.SetInterfaceScaleHandler(nil)
+	registerNotificationResponseHandler(wailsApp, host, notifier)
 	tray.SetMenuRefresh(trayMgr.RefreshMenu)
 	if !security.AppLocked() {
 		basic.SyncAllTrayKnownAccounts()
@@ -445,7 +508,7 @@ func registerControllerInputGating(win *application.WebviewWindow, svc *controll
 	win.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) { svc.SetWindowFocused(true) })
 }
 
-func registerNotificationResponseHandler(app *application.App, win *application.WebviewWindow, notifier *notifications.NotificationService) {
+func registerNotificationResponseHandler(app *application.App, win tray.MainWindow, notifier *notifications.NotificationService) {
 	if notifier == nil {
 		return
 	}
@@ -456,17 +519,19 @@ func registerNotificationResponseHandler(app *application.App, win *application.
 			}
 			return
 		}
-		application.InvokeAsync(func() {
-			if win != nil {
-				win.Show().Focus()
-			}
-		})
+		if win != nil {
+			win.Show()
+		}
 	})
 }
 
 func dispatchCLIInGUI(app *application.App, p cli.Parsed, disp *Dispatch) {
 	if p.StartInTray {
 		application.InvokeSync(func() {
+			if mainWindows != nil {
+				mainWindows.Hide()
+				return
+			}
 			w := app.Window.Current()
 			if w != nil {
 				_ = w.Hide()
@@ -495,25 +560,40 @@ func dispatchCLIInGUI(app *application.App, p cli.Parsed, disp *Dispatch) {
 			EmitToast("error", "i18n:CLI_Logout", err.Error(), 0)
 		}
 	case cli.KindOpenPage:
-		application.InvokeSync(func() {
-			w := app.Window.Current()
-			if w != nil {
-				w.Show().Focus()
-			}
-		})
 		j := p.RouteJSONForOpenPage()
+		if mainWindows != nil && mainWindows.Closed() {
+			// A rebuilt window's page has not loaded yet, so an event now would
+			// go nowhere; it reads the route as it starts, like a cold launch.
+			platform.SetStartupNavigateHint(j)
+			mainWindows.Show()
+			return
+		}
+		showMainWindow(app)
 		if j != "" {
 			app.Event.Emit("navigate", j)
 		}
 	default:
-		application.InvokeSync(func() {
-			w := app.Window.Current()
-			if w != nil {
-				w.Show().Focus()
-			}
-		})
+		showMainWindow(app)
 		_ = app.Event.Emit("navigate", `{"page":"home"}`)
 	}
+}
+
+// mainWindows is the main window's host once RunGUI has made one.
+var mainWindows *mainWindowHost
+
+// showMainWindow brings the main window to the front, rebuilding it if it was
+// closed in the tray.
+func showMainWindow(app *application.App) {
+	if mainWindows != nil {
+		mainWindows.Show()
+		return
+	}
+	application.InvokeSync(func() {
+		w := app.Window.Current()
+		if w != nil {
+			w.Show().Focus()
+		}
+	})
 }
 
 func syncProtocolRegistration() {
