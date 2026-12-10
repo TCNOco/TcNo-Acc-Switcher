@@ -354,7 +354,7 @@ func RunGUI(params RunGUIParams) {
 	steamguard.RegisterCS2RankCollector()
 	params.Dispatch.BasicSvc.StartGameStatsProcessMonitor()
 	steam.StartSteamAppListMonitor()
-	scheduleStartupHeapRelease()
+	go runIdleHeapRelease(wailsApp.Context())
 	// Suspends the account list's animated avatar frames while a game is holding
 	// the screen. Event-driven, so an idle machine pays nothing for it.
 	platform.StartScreenCoverWatch()
