@@ -406,6 +406,12 @@
   }
 
   onMount(() => {
+    // Nothing loads the Steam app catalogue at startup, and this page can be
+    // reached without the home tile's hover or focus having started it (a
+    // shortcut, the CLI, search, a remembered page). Start it first: the games
+    // lists below wait on it, and a load already under way is joined, not
+    // repeated.
+    void SteamService.PreloadSteamAppNames().catch(() => {});
     void steamBrowserAvailable().then((ok) => (steamBrowserSupported = ok));
 
     void (async () => {

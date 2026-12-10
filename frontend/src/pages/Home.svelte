@@ -9,6 +9,7 @@
   import { openConfirm, openFeedbackModal, openFolderPicker } from "../stores/modal";
   import { pushToast } from "../stores/toast";
   import * as PlatformService from "../../bindings/TcNo-Acc-Switcher/internal/platform/platformservice.js";
+  import * as SteamService from "../../bindings/TcNo-Acc-Switcher/internal/steam/steamservice.js";
   import type { PlatformStartup } from "../../bindings/TcNo-Acc-Switcher/internal/platform/models.js";
   import { platformIconFgHref } from "../lib/platformIcon";
   import { platformDisplayLabels } from "../lib/platformName";
@@ -154,6 +155,19 @@
       }
     }
     return false;
+  }
+
+  // The Steam app catalogue (~300k names) is no longer loaded at startup. Start
+  // loading it the moment the Steam tile is pointed at or focused, so it is
+  // usually in memory before the click lands. The Steam page starts the same
+  // load on mount for every other way in.
+  let steamNamesPreloaded = false;
+  function preloadForTile(e: Event): void {
+    if (steamNamesPreloaded) return;
+    const cell = (e.target as Element | null)?.closest?.("[data-dnd-name]");
+    if (cell?.getAttribute("data-dnd-name") !== "Steam") return;
+    steamNamesPreloaded = true;
+    void SteamService.PreloadSteamAppNames().catch(() => {});
   }
 
   async function openPlatform(name: string): Promise<void> {
@@ -410,7 +424,8 @@
     {:else if startup.platformsFileMissing}
       <p class="home-msg">{$t("Modal_Body_MissingPlatformsJson")}</p>
     {:else}
-      <div class="platformTable">
+      <!-- svelte-ignore a11y-no-static-element-interactions -->
+      <div class="platformTable" on:pointerover={preloadForTile} on:focusin={preloadForTile}>
         <ReorderPointerGrid
           items={homeOrder}
           listClass="platform_list"

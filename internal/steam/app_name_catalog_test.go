@@ -2,9 +2,18 @@ package steam
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"TcNo-Acc-Switcher/internal/fsutil"
+	"TcNo-Acc-Switcher/internal/paths"
 )
 
 func TestAppNameCatalogLookup(t *testing.T) {
@@ -89,5 +98,67 @@ func TestAppNameCatalogJSONRoundTrip(t *testing.T) {
 	}
 	if string(appendAppNameCatalogJSON(nil, &appNameCatalog{})) != "{}" {
 		t.Fatal("an empty catalogue should write {}")
+	}
+}
+
+func writeAppNameCacheForTest(t *testing.T) {
+	t.Helper()
+	paths.ResetForTest(t.TempDir())
+	setSteamAppNameMapMemory(nil)
+	t.Cleanup(func() { setSteamAppNameMapMemory(nil) })
+	cachePath, err := appIdsUserPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(cachePath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := fsutil.WriteFileAtomic(cachePath, validSteamAppArrayJSON(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The daily refresh runs in every install, Steam user or not, so it must leave
+// a catalogue nothing has asked for on disk.
+func TestAppNameMapRefreshDoesNotLoadUnusedCatalogue(t *testing.T) {
+	writeAppNameCacheForTest(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write(validSteamAppArrayJSON())
+	}))
+	defer srv.Close()
+	restore := steamAppNameMapSources
+	steamAppNameMapSources = []steamAppNameMapSource{{url: srv.URL, codec: appNameMapCodecPlain, format: appNameMapFormatJSON}}
+	t.Cleanup(func() { steamAppNameMapSources = restore })
+
+	if err := downloadAndStoreAppNameMap(context.Background(), "startup-stale"); err != nil {
+		t.Fatal(err)
+	}
+	if steamAppNameMapInMemory() != nil {
+		t.Fatal("a background refresh loaded the catalogue into memory")
+	}
+
+	if _, err := getSteamAppNameMapCached(); err != nil {
+		t.Fatal(err)
+	}
+	if err := downloadAndStoreAppNameMap(context.Background(), "scheduled"); err != nil {
+		t.Fatal(err)
+	}
+	if steamAppNameMapInMemory() == nil {
+		t.Fatal("a refresh should replace a catalogue already in memory")
+	}
+}
+
+func TestPreloadSteamAppNamesLoadsCatalogue(t *testing.T) {
+	writeAppNameCacheForTest(t)
+	preloadSteamAppNames()
+	deadline := time.Now().Add(5 * time.Second)
+	for steamAppNameMapInMemory() == nil || steamAppNameMapPreloading.Load() {
+		if time.Now().After(deadline) {
+			t.Fatal("preload never loaded the catalogue")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := steamAppNameMapInMemory().name("730"); got != "Counter-Strike 2" {
+		t.Fatalf("name(730) = %q", got)
 	}
 }

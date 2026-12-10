@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"TcNo-Acc-Switcher/internal/appclient"
@@ -245,6 +246,13 @@ var (
 	steamAppNameMapMem        *appNameCatalog
 	steamAppNameMapRefreshMu  sync.Mutex
 	steamAppNameMapRefreshing bool
+
+	// steamAppNameMapLoadMu lets one caller at a time read the cache file, so a
+	// preload started from the home page and the Steam page's own request
+	// share one load instead of parsing ~11 MB twice.
+	steamAppNameMapLoadMu sync.Mutex
+
+	steamAppNameMapPreloading atomic.Bool
 )
 
 func parseAppNameMapJSON(raw []byte) (*appNameCatalog, error) {
@@ -299,14 +307,15 @@ func setSteamAppNameMapMemory(c *appNameCatalog) {
 // getSteamAppNameMapCached returns the Steam app catalogue, which is immutable
 // and shared.
 func getSteamAppNameMapCached() (*appNameCatalog, error) {
-	steamAppNameMapMu.RLock()
-	if steamAppNameMapMem.looksValid() {
-		m := steamAppNameMapMem
-		steamAppNameMapMu.RUnlock()
+	if m := steamAppNameMapInMemory(); m != nil {
 		return m, nil
 	}
-	steamAppNameMapMu.RUnlock()
 
+	steamAppNameMapLoadMu.Lock()
+	defer steamAppNameMapLoadMu.Unlock()
+	if m := steamAppNameMapInMemory(); m != nil {
+		return m, nil
+	}
 	m, err := loadAppNameMapFromDisk()
 	if err != nil {
 		return nil, err
@@ -316,6 +325,41 @@ func getSteamAppNameMapCached() (*appNameCatalog, error) {
 	}
 	setSteamAppNameMapMemory(m)
 	return m, nil
+}
+
+// steamAppNameMapInMemory returns the loaded catalogue, or nil before anything
+// has needed it.
+func steamAppNameMapInMemory() *appNameCatalog {
+	steamAppNameMapMu.RLock()
+	defer steamAppNameMapMu.RUnlock()
+	if steamAppNameMapMem.looksValid() {
+		return steamAppNameMapMem
+	}
+	return nil
+}
+
+// PreloadSteamAppNames starts loading the Steam app catalogue in the
+// background, so it is ready by the time a Steam screen asks for game names.
+// The home page calls it when the Steam tile is hovered or focused; nothing
+// loads it at startup, since many users never open Steam at all. It returns at
+// once and does nothing if the catalogue is already loaded or loading.
+func (s *SteamService) PreloadSteamAppNames() {
+	preloadSteamAppNames()
+}
+
+func preloadSteamAppNames() {
+	if steamAppNameMapInMemory() != nil || !steamAppNameMapPreloading.CompareAndSwap(false, true) {
+		return
+	}
+	go func() {
+		defer crashlog.Capture()
+		defer steamAppNameMapPreloading.Store(false)
+		ctx, cancel := context.WithTimeout(context.Background(), steamAppNameMapOnDemandTimeout)
+		defer cancel()
+		if _, err := ensureAppNameMap(ctx); err != nil {
+			steamLog().Info("steam app name map preload failed", slog.Any("err", err))
+		}
+	}()
 }
 
 func downloadAndStoreAppNameMap(ctx context.Context, reason string) error {
@@ -366,7 +410,12 @@ func downloadAndStoreAppNameMap(ctx context.Context, reason string) error {
 		if err := saveAppNameMapToDisk(names); err != nil {
 			return err
 		}
-		setSteamAppNameMapMemory(names)
+		// A refresh replaces a catalogue already in memory. One nothing has
+		// asked for yet stays on disk: the daily refresh must not load the
+		// catalogue into an app that never opens Steam.
+		if reason == "on-demand-missing" || steamAppNameMapInMemory() != nil {
+			setSteamAppNameMapMemory(names)
+		}
 		logArgs := []any{
 			slog.String("reason", reason),
 			slog.String("source", source.url),
@@ -421,8 +470,9 @@ func tryStartAppNameMapRefresh(reason string) {
 	}()
 }
 
-// StartSteamAppListMonitor warms the app name map from disk, refreshes immediately when
-// AppIdsUser.json is older than 24 hours, and keeps refreshing every 24 hours.
+// StartSteamAppListMonitor refreshes AppIdsUser.json immediately when it is older
+// than 24 hours, and keeps refreshing it every 24 hours. It does not load the
+// catalogue into memory: see PreloadSteamAppNames.
 func StartSteamAppListMonitor() {
 	go runSteamAppNameMapMonitor()
 }
@@ -430,7 +480,10 @@ func StartSteamAppListMonitor() {
 func runSteamAppNameMapMonitor() {
 	defer crashlog.Capture()
 	cachePath, pathErr := appIdsUserPath()
-	_, cacheErr := getSteamAppNameMapCached()
+	var cacheErr error
+	if _, ok := steamAppNameMapCacheModTime(); !ok {
+		cacheErr = os.ErrNotExist
+	}
 
 	logArgs := []any{
 		slog.Duration("ttl", steamAppNameMapCacheTTL),
