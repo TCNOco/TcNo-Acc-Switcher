@@ -312,7 +312,7 @@
         ],
         "ShortcutIgnore": [ "Riot Client" ],
         "ShortcutIncludeMainExe": false,
-        "LaunchArgSuggestions": [
+        "GameLaunchArgSuggestions": [
           { "Arg": "--allow-direct-launch", "Description": "Start the game without the Riot Client window" }
         ],
         "BuiltInUsernameFile": "YAML_SELECT::%LocalAppData%\\Riot Games\\Riot Client\\Data\\Riot*PrivateSettings.yaml::psl.authorization.riot-client.id_token|jwtClaim('{acct.game_name}#{acct.tag_line}')",

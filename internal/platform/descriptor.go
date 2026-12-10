@@ -28,8 +28,8 @@ type ConfigOverride struct {
 	Value  any    `json:"Value"`
 }
 
-// LaunchArgSuggestion is one argument the shortcut editor offers, with a few words on what it does.
-type LaunchArgSuggestion struct {
+// GameLaunchArgSuggestion is one game argument the shortcut editor offers, with a few words on what it does.
+type GameLaunchArgSuggestion struct {
 	Arg         string `json:"Arg"`
 	Description string `json:"Description,omitempty"`
 }
@@ -70,9 +70,11 @@ type DescriptorExtras struct {
 	// Only ever run against the executable this descriptor already launches, never an
 	// arbitrary path: it must not be able to widen what a catalog can spawn.
 	QuitArgs string `json:"QuitArgs,omitempty"`
-	// LaunchArgSuggestions are arguments the shortcut Properties editor offers to append
-	// to a game shortcut. Optional; leave it out where nothing is known to apply.
-	LaunchArgSuggestions []LaunchArgSuggestion `json:"LaunchArgSuggestions,omitempty"`
+	// GameLaunchArgSuggestions are arguments the shortcut Properties editor offers to append
+	// to a game shortcut: they go to the game, not to the platform's own launcher (that is
+	// ExeExtraArgs and the platform's launch arguments setting). Optional; leave it out where
+	// nothing is known to apply.
+	GameLaunchArgSuggestions []GameLaunchArgSuggestion `json:"GameLaunchArgSuggestions,omitempty"`
 }
 
 type Descriptor struct {

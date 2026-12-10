@@ -29,15 +29,15 @@ const maxShortcutArgs = 8000
 // ShortcutProperties is the Shortcut tab of a game shortcut: what it starts now, what the
 // imported file starts, and arguments the platform suggests adding.
 type ShortcutProperties struct {
-	FileName           string                         `json:"fileName"`
-	Target             string                         `json:"target"`
-	Arguments          string                         `json:"arguments"`
-	WorkingDir         string                         `json:"workingDir"`
-	OriginalTarget     string                         `json:"originalTarget"`
-	OriginalArguments  string                         `json:"originalArguments"`
-	OriginalWorkingDir string                         `json:"originalWorkingDir"`
-	Customized         bool                           `json:"customized"`
-	Suggestions        []platform.LaunchArgSuggestion `json:"suggestions"`
+	FileName           string                             `json:"fileName"`
+	Target             string                             `json:"target"`
+	Arguments          string                             `json:"arguments"`
+	WorkingDir         string                             `json:"workingDir"`
+	OriginalTarget     string                             `json:"originalTarget"`
+	OriginalArguments  string                             `json:"originalArguments"`
+	OriginalWorkingDir string                             `json:"originalWorkingDir"`
+	Customized         bool                               `json:"customized"`
+	Suggestions        []platform.GameLaunchArgSuggestion `json:"suggestions"`
 }
 
 func (s *Service) GetShortcutProperties(platformKey, fileName string) (ShortcutProperties, error) {
@@ -75,7 +75,7 @@ func getShortcutProperties(platformKey, fileName string) (ShortcutProperties, er
 		OriginalTarget:     orig.Target,
 		OriginalArguments:  orig.Arguments,
 		OriginalWorkingDir: orig.WorkingDir,
-		Suggestions:        launchArgSuggestions(platformKey),
+		Suggestions:        gameLaunchArgSuggestions(platformKey),
 	}
 	if o := shortcutOverride(platformKey, fileName); o != nil {
 		p.Target, p.Arguments, p.WorkingDir = o.Target, o.Arguments, o.WorkingDir
@@ -166,8 +166,8 @@ func setShortcutOverride(platformKey, fileName string, o *platform.ShortcutOverr
 	return saveEntries(platformKey, entries)
 }
 
-func launchArgSuggestions(platformKey string) []platform.LaunchArgSuggestion {
-	out := []platform.LaunchArgSuggestion{}
+func gameLaunchArgSuggestions(platformKey string) []platform.GameLaunchArgSuggestion {
+	out := []platform.GameLaunchArgSuggestion{}
 	exeDir, err := platform.ResolveExeDir()
 	if err != nil {
 		return out
@@ -180,7 +180,7 @@ func launchArgSuggestions(platformKey string) []platform.LaunchArgSuggestion {
 	if err != nil {
 		return out
 	}
-	for _, sg := range d.Extras.LaunchArgSuggestions {
+	for _, sg := range d.Extras.GameLaunchArgSuggestions {
 		if sg.Arg = strings.TrimSpace(sg.Arg); sg.Arg != "" {
 			out = append(out, sg)
 		}
