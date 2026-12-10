@@ -36,7 +36,6 @@ func TestEACacheLayouts(t *testing.T) {
 	}
 }
 
-
 func TestEANameMatchesAccount(t *testing.T) {
 	data := []byte("\x00" + `{"data":{"me":{"id":"12345","player":{"displayName":"CommunityName","nickname":"OldNickname"}}}}` + "\x00")
 	if got := parseEANameForUserIDs(data, []string{"12345"}); got != "CommunityName" {

@@ -133,5 +133,3 @@ func TestProfileSourceSkipsEmptyVariable(t *testing.T) {
 		t.Fatalf("got %+v", src)
 	}
 }
-
-
