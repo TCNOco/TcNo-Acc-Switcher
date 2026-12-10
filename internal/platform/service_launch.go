@@ -202,6 +202,16 @@ func (p *PlatformService) GetPlatformExeIcon(platformKey string) (string, error)
 		entry, err := parsePlatformEntry(raw, platformKey)
 		if err == nil {
 			d, err := ParseDescriptor(raw, platformKey)
+			if err == nil {
+				// Store apps start through explorer.exe, whose icon is not theirs.
+				if logo, ok := storeAppLogoForArgs(d.ExeExtraArgs, storeAppPackageRoot); ok {
+					if www, err := WwwrootDir(); err == nil {
+						if u, err := exeicon.EnsureImageCached(platformKey, "storeapp", logo, www); err == nil {
+							return u, nil
+						}
+					}
+				}
+			}
 			if err == nil && d.Extras.SearchStartMenuForIcon {
 				if shortcutPath, ok := findStartMenuIconShortcut(entry); ok {
 					www, err := WwwrootDir()

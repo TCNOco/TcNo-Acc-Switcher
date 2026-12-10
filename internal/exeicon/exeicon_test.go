@@ -106,3 +106,41 @@ func TestEnsureCachedExtractsOnlyOnce(t *testing.T) {
 		t.Fatalf("extracted %d times, want 1", calls)
 	}
 }
+
+func TestEnsureImageCachedCopiesAndRefreshes(t *testing.T) {
+	root := t.TempDir()
+	src := filepath.Join(root, "pkg", "AppList.targetsize-256_altform-unplated.png")
+	writeSource(t, src)
+	www := filepath.Join(root, "wwwroot")
+
+	u, err := EnsureImageCached("WhatsApp (Microsoft Store)", "storeapp", src, www)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "/img/shortcuts/whatsapp_microsoft_store/storeapp.png"; u != want {
+		t.Errorf("url = %q, want %q", u, want)
+	}
+	out := filepath.Join(www, "img", "shortcuts", "whatsapp_microsoft_store", "storeapp.png")
+	if got, err := os.ReadFile(out); err != nil || string(got) != "source" {
+		t.Fatalf("cached icon = %q, %v", got, err)
+	}
+
+	// A package update replaces the logo; the cache must follow it.
+	if err := os.WriteFile(src, []byte("updated"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(src, later, later); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnsureImageCached("WhatsApp (Microsoft Store)", "storeapp", src, www); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(out); string(got) != "updated" {
+		t.Errorf("cached icon after update = %q, want updated", got)
+	}
+
+	if _, err := EnsureImageCached("x", "storeapp", filepath.Join(root, "missing.png"), www); err == nil {
+		t.Error("missing source produced an icon")
+	}
+}

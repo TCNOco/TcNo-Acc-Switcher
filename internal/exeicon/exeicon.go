@@ -88,6 +88,32 @@ func EnsureShortcutCached(platformKey, exeBase, shortcutPath, wwwroot string) (p
 	return PublicURL(platformKey, exeBase), nil
 }
 
+// EnsureImageCached copies a ready-made PNG, such as a Store app's package
+// logo, to wwwroot/img/shortcuts/<platform>/<name>.png if missing or stale.
+func EnsureImageCached(platformKey, name, pngPath, wwwroot string) (publicURL string, err error) {
+	name = strings.TrimSpace(name)
+	pngPath = filepath.Clean(strings.TrimSpace(pngPath))
+	if name == "" || pngPath == "" {
+		return "", os.ErrInvalid
+	}
+	dir := filepath.Join(filepath.Clean(wwwroot), "img", "shortcuts", SafeFolderName(platformKey))
+	out := filepath.Join(dir, strings.ToLower(name)+".png")
+	if cachedIconIsFresh(out, pngPath) {
+		return PublicURL(platformKey, name), nil
+	}
+	data, err := os.ReadFile(pngPath)
+	if err != nil {
+		return "", err
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(out, data, 0o644); err != nil {
+		return "", err
+	}
+	return PublicURL(platformKey, name), nil
+}
+
 // Extraction goes through these so tests can count calls without needing a real
 // shortcut and the shell to resolve it.
 var (
