@@ -1,6 +1,7 @@
 package steam
 
 import (
+	"bytes"
 	"encoding/json/jsontext"
 	"errors"
 	"fmt"
@@ -12,14 +13,14 @@ import (
 	"unsafe"
 )
 
-// appNameCatalog is the Steam app catalogue as the process holds it: some 300k
-// id -> name pairs, kept for as long as the app runs.
+// appNameCatalog is a set of Steam app id -> name pairs. A freshly downloaded
+// catalogue holds all ~300k of them on its way to disk; the games screens hold
+// only the few thousand they show, read back from disk by lookupAppNamesJSON.
 //
 // As a map[string]string the same data is ~29 MB of live heap - two string
 // headers and a hashed bucket slot per entry, and every name its own
 // allocation - and the Go heap is then allowed to grow to about twice that
-// before it collects. That made the catalogue most of the switcher's private
-// memory while it sat on the home page. Here the ids are one sorted slice and
+// before it collects. Here the ids are one sorted slice and
 // the names one string, roughly a quarter of the size, and a lookup is a binary
 // search with no allocation.
 //
@@ -97,7 +98,7 @@ type appNameCatalogBuilder struct {
 }
 
 // newAppNameCatalogBuilder reserves room for entries ids and nameBytes of
-// names. Both are estimates; reserving them up front spares the startup load a
+// names. Both are estimates; reserving them up front spares a full decode a
 // trail of outgrown copies of a multi-megabyte buffer.
 func newAppNameCatalogBuilder(entries, nameBytes int) *appNameCatalogBuilder {
 	return &appNameCatalogBuilder{
@@ -191,37 +192,70 @@ func newAppNameCatalog(m map[string]string) *appNameCatalog {
 // decodeAppNameCatalogJSON reads the {"<app id>": "<name>", ...} object that
 // AppIdsUser.json and the JSON mirror hold, straight into a catalogue. Streaming
 // the tokens keeps the ~300k throwaway key and value strings that unmarshalling
-// into a map would make off the heap, and lets the ~11 MB cache file be read
-// from disk in pieces rather than whole. sizeHint is the input's length in
-// bytes, or 0 when unknown.
+// into a map would make off the heap. sizeHint is the input's length in bytes,
+// or 0 when unknown.
+func decodeAppNameCatalogJSON(r io.Reader, sizeHint int) (*appNameCatalog, error) {
+	// The cache runs ~36 bytes an entry, about half of it the name.
+	b := newAppNameCatalogBuilder(sizeHint/36, sizeHint/2)
+	if err := walkAppNameCatalogJSON(r, b.add); err != nil {
+		return nil, err
+	}
+	return b.build(), nil
+}
+
+// lookupAppNamesJSON reads the same object as decodeAppNameCatalogJSON but keeps
+// only the names of the ids in want, so a screen that shows a few thousand games
+// never holds the other ~300k. named reports whether the object held any entry
+// with a non-blank name at all, the check a whole catalogue has to pass before it
+// is trusted; found alone cannot say, since a small want can miss everything.
+// Where an id repeats, the last entry wins, as it does in a full decode.
+func lookupAppNamesJSON(r io.Reader, want map[uint32]struct{}) (found map[uint32]string, named bool, err error) {
+	found = make(map[uint32]string, len(want))
+	err = walkAppNameCatalogJSON(r, func(id uint32, name []byte) error {
+		if !named && len(bytes.TrimSpace(name)) > 0 {
+			named = true
+		}
+		if _, ok := want[id]; ok {
+			found[id] = string(name)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, false, err
+	}
+	return found, named, nil
+}
+
+// walkAppNameCatalogJSON streams the {"<app id>": "<name>", ...} object and calls
+// fn for each entry whose key is a Steam app id; other keys are skipped. name is
+// only valid during the call.
 //
 // It accepts what encoding/json's Unmarshal into a map[string]string accepted:
-// duplicate keys (the last wins), invalid UTF-8 (mangled to U+FFFD) and null
-// values (read as ""). Keys that are not a Steam app id are skipped.
-func decodeAppNameCatalogJSON(r io.Reader, sizeHint int) (*appNameCatalog, error) {
+// duplicate keys, invalid UTF-8 (mangled to U+FFFD) and null values (read as
+// ""). Anything else that is not a string value, or data after the object, is an
+// error.
+func walkAppNameCatalogJSON(r io.Reader, fn func(id uint32, name []byte) error) error {
 	dec := jsontext.NewDecoder(r,
 		jsontext.AllowDuplicateNames(true),
 		jsontext.AllowInvalidUTF8(true),
 	)
 	tok, err := dec.ReadToken()
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if tok.Kind() != '{' {
-		return nil, fmt.Errorf("steam app name map: want a JSON object, got %v", tok.Kind())
+		return fmt.Errorf("steam app name map: want a JSON object, got %v", tok.Kind())
 	}
-	// The cache runs ~36 bytes an entry, about half of it the name.
-	b := newAppNameCatalogBuilder(sizeHint/36, sizeHint/2)
 	var key, name []byte
 	for dec.PeekKind() != '}' {
 		k, err := dec.ReadValue()
 		if err != nil {
-			return nil, err
+			return err
 		}
 		key, _ = jsontext.AppendUnquote(key[:0], k)
 		v, err := dec.ReadValue()
 		if err != nil {
-			return nil, err
+			return err
 		}
 		switch v.Kind() {
 		case '"':
@@ -229,23 +263,23 @@ func decodeAppNameCatalogJSON(r io.Reader, sizeHint int) (*appNameCatalog, error
 		case 'n':
 			name = name[:0]
 		default:
-			return nil, fmt.Errorf("steam app name map: key %q holds a %v, not a string", key, v.Kind())
+			return fmt.Errorf("steam app name map: key %q holds a %v, not a string", key, v.Kind())
 		}
 		id, ok := parseCatalogAppID(string(key))
 		if !ok {
 			continue
 		}
-		if err := b.add(id, name); err != nil {
-			return nil, err
+		if err := fn(id, name); err != nil {
+			return err
 		}
 	}
 	if _, err := dec.ReadToken(); err != nil {
-		return nil, err
+		return err
 	}
 	if _, err := dec.ReadToken(); err != io.EOF {
-		return nil, fmt.Errorf("steam app name map: trailing data after the object")
+		return fmt.Errorf("steam app name map: trailing data after the object")
 	}
-	return b.build(), nil
+	return nil
 }
 
 // appendAppNameCatalogJSON writes the catalogue back out in the object form

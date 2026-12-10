@@ -59,7 +59,7 @@ var ownedGamesWarming atomic.Bool
 // process, into whatever Steam is installed on the machine and onto the
 // network, and none of them belongs in a unit test.
 var (
-	ownedGamesInstalledFn  = installedGamesForOwnedList
+	ownedGamesInstalledFn  = installedAppIDsForOwnedList
 	ownedGamesWarmFn       = WarmGameIcons
 	ownedGamesLocalIconsFn = EnsureLocalGameIcons
 )
@@ -89,10 +89,16 @@ func (s *SteamService) GetOwnedGamesList() ([]OwnedGameDTO, error) {
 		}
 	}
 
-	// Resolved once for the whole screen: the map is a copy of the entire Steam
-	// catalogue, and the installed-games half needs the same one. The local appinfo
+	// Names for both halves of the list are read in one pass: every owned game,
+	// and the installed games whose appmanifest has no name. The local appinfo
 	// cache is read once here for the same reason.
-	names, err := ensureAppNameMap(context.Background())
+	installed := ownedGamesInstalledFn()
+	want := make([]string, 0, len(owners))
+	for appID := range owners {
+		want = append(want, appID)
+	}
+	want = append(want, unnamedInstalledAppIDs(installed)...)
+	names, err := steamAppNamesFor(context.Background(), want)
 	if err != nil {
 		names = nil
 	}
@@ -107,13 +113,13 @@ func (s *SteamService) GetOwnedGamesList() ([]OwnedGameDTO, error) {
 			Owners: ids,
 		})
 	}
-	for _, installed := range ownedGamesInstalledFn(names, local) {
-		if _, owned := owners[installed.AppID]; owned {
+	for _, game := range namedInstalledGames(installed, names, local) {
+		if _, owned := owners[game.AppID]; owned {
 			continue
 		}
 		list = append(list, OwnedGameDTO{
-			AppID:  installed.AppID,
-			Name:   installed.Name,
+			AppID:  game.AppID,
+			Name:   game.Name,
 			Owners: []string{},
 		})
 	}
@@ -151,15 +157,15 @@ func sortOwnedGames(list []OwnedGameDTO) {
 	}
 }
 
-// installedGamesForOwnedList lists the games on this machine, named from the map
-// the caller already resolved. A missing or unreadable Steam install is not an
-// error here: the stored libraries stand on their own.
-func installedGamesForOwnedList(names *appNameCatalog, local map[string]string) []InstalledGameInfo {
+// installedAppIDsForOwnedList lists the games on this machine, app id to
+// appmanifest name. A missing or unreadable Steam install is not an error here:
+// the stored libraries stand on their own.
+func installedAppIDsForOwnedList() map[string]string {
 	root, err := installRoot()
 	if err != nil || strings.TrimSpace(root) == "" {
 		return nil
 	}
-	return buildInstalledGamesListWithNames(root, names, local)
+	return installedAppIDs(root)
 }
 
 // ownedGameName matches what BuildInstalledGamesList does for an app the name

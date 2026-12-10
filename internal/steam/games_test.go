@@ -57,39 +57,67 @@ func TestDecompressSteamAppNameMapRejectsOversized(t *testing.T) {
 	}
 }
 
-func TestGetSteamAppNameMapCachedLoadsMemory(t *testing.T) {
-	dir := t.TempDir()
-	paths.ResetForTest(dir)
+func TestLookupCachedAppNamesReadsOnlyWhatIsAsked(t *testing.T) {
+	writeAppNameCacheForTest(t)
 
-	steamAppNameMapMu.Lock()
-	steamAppNameMapMem = nil
-	steamAppNameMapMu.Unlock()
+	got, err := lookupCachedAppNames([]uint32{730})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.name("730") != "Counter-Strike 2" || got.len() != 1 {
+		t.Fatalf("lookup(730) = %q, %d entries", got.name("730"), got.len())
+	}
+	if n := steamAppNamesKnown(); n != 1 {
+		t.Fatalf("remembered %d ids, want just the one asked for", n)
+	}
 
+	// A new id is read; an id the catalogue lacks is remembered as unknown, so it
+	// does not force a read every time.
+	got, err = lookupCachedAppNames([]uint32{730, 440, 999999})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.name("440") != "Team Fortress 2" || got.name("999999") != "" {
+		t.Fatalf("lookup: 440=%q 999999=%q", got.name("440"), got.name("999999"))
+	}
+	if n := steamAppNamesKnown(); n != 3 {
+		t.Fatalf("remembered %d ids, want 3", n)
+	}
+}
+
+func TestLookupCachedAppNamesFollowsTheFile(t *testing.T) {
+	writeAppNameCacheForTest(t)
+	if _, err := lookupCachedAppNames([]uint32{730}); err != nil {
+		t.Fatal(err)
+	}
 	cachePath, err := appIdsUserPath()
 	if err != nil {
 		t.Fatal(err)
 	}
-	raw := validSteamAppArrayJSON()
-	if err := os.MkdirAll(filepath.Dir(cachePath), 0o755); err != nil {
+	if err := fsutil.WriteFileAtomic(cachePath, []byte(`{"730":"Counter-Strike Renamed"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := fsutil.WriteFileAtomic(cachePath, raw, 0o644); err != nil {
-		t.Fatal(err)
-	}
-
-	got, err := getSteamAppNameMapCached()
+	// Coarse file times could leave the mod time unchanged; the size differs.
+	got, err := lookupCachedAppNames([]uint32{730})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.name("730") != "Counter-Strike 2" {
-		t.Fatalf("cached map mismatch: %q", got.name("730"))
+	if got.name("730") != "Counter-Strike Renamed" {
+		t.Fatalf("a rewritten cache was not re-read: %q", got.name("730"))
 	}
+}
 
-	steamAppNameMapMu.RLock()
-	mem := steamAppNameMapMem
-	steamAppNameMapMu.RUnlock()
-	if mem.name("730") != "Counter-Strike 2" {
-		t.Fatalf("memory cache was not populated")
+func TestLookupCachedAppNamesRejectsNamelessCache(t *testing.T) {
+	writeAppNameCacheForTest(t)
+	cachePath, err := appIdsUserPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fsutil.WriteFileAtomic(cachePath, []byte(`{"730":"  "}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lookupCachedAppNames([]uint32{730}); err == nil {
+		t.Fatal("a cache with no names should be refused, so it is downloaded again")
 	}
 }
 

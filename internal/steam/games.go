@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -21,6 +22,7 @@ import (
 	"TcNo-Acc-Switcher/internal/crashlog"
 	"TcNo-Acc-Switcher/internal/fsutil"
 	"TcNo-Acc-Switcher/internal/paths"
+	"TcNo-Acc-Switcher/internal/steam/ownedgames"
 )
 
 // InstalledGameInfo is one installed Steam app from libraryfolders / appmanifest scan.
@@ -139,26 +141,6 @@ func appIdsUserPath() (string, error) {
 	return filepath.Join(base, "AppIdsUser.json"), nil
 }
 
-func loadAppNameMapFromDisk() (*appNameCatalog, error) {
-	p, err := appIdsUserPath()
-	if err != nil {
-		return nil, err
-	}
-	f, err := os.Open(p)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return &appNameCatalog{}, nil
-		}
-		return nil, err
-	}
-	defer f.Close()
-	var size int
-	if st, err := f.Stat(); err == nil {
-		size = int(st.Size())
-	}
-	return checkedAppNameCatalog(decodeAppNameCatalogJSON(f, size))
-}
-
 func saveAppNameMapToDisk(c *appNameCatalog) error {
 	p, err := appIdsUserPath()
 	if err != nil {
@@ -242,15 +224,8 @@ func (c steamAppNameMapCodec) accept() string {
 }
 
 var (
-	steamAppNameMapMu         sync.RWMutex
-	steamAppNameMapMem        *appNameCatalog
 	steamAppNameMapRefreshMu  sync.Mutex
 	steamAppNameMapRefreshing bool
-
-	// steamAppNameMapLoadMu lets one caller at a time read the cache file, so a
-	// preload started from the home page and the Steam page's own request
-	// share one load instead of parsing ~11 MB twice.
-	steamAppNameMapLoadMu sync.Mutex
 
 	steamAppNameMapPreloading atomic.Bool
 
@@ -258,10 +233,24 @@ var (
 	steamAppNameMapReleaseTimer *time.Timer
 )
 
-// steamAppNameMapIdleRelease is how long the catalogue stays loaded after the
-// Steam switcher closes. A quick look at another platform and back finds it
-// still in memory; leaving Steam for longer gives its ~8 MB back. Shortened by
-// tests.
+// steamAppNameLookup remembers the names already read out of AppIdsUser.json,
+// for as long as the file on disk is the same one. Every id ever asked about is
+// a key, with "" for one the catalogue has no name for, so opening a games
+// screen again reads nothing, and a new game - a fresh install, a library
+// refresh - costs one pass over the file for just the new ids.
+//
+// The whole catalogue is never held: ~300k names to show a few thousand was
+// ~8 MB of live heap, and Go lets the heap grow to twice what is live before
+// collecting.
+var steamAppNameLookup struct {
+	mu      sync.Mutex
+	modTime time.Time
+	size    int64
+	known   map[uint32]string
+}
+
+// steamAppNameMapIdleRelease is how long the names read for the Steam screens
+// stay in memory after the Steam switcher closes. Shortened by tests.
 var steamAppNameMapIdleRelease = 60 * time.Second
 
 func parseAppNameMapJSON(raw []byte) (*appNameCatalog, error) {
@@ -306,59 +295,106 @@ func steamAppNameMapCacheAge() (time.Duration, bool) {
 	return time.Since(mt), true
 }
 
-// setSteamAppNameMapMemory publishes c as the in-memory catalogue.
-func setSteamAppNameMapMemory(c *appNameCatalog) {
-	steamAppNameMapMu.Lock()
-	steamAppNameMapMem = c
-	steamAppNameMapMu.Unlock()
+// resetSteamAppNameLookup forgets every name read so far.
+func resetSteamAppNameLookup() {
+	steamAppNameLookup.mu.Lock()
+	steamAppNameLookup.known = nil
+	steamAppNameLookup.modTime, steamAppNameLookup.size = time.Time{}, 0
+	steamAppNameLookup.mu.Unlock()
 }
 
-// getSteamAppNameMapCached returns the Steam app catalogue, which is immutable
-// and shared.
-func getSteamAppNameMapCached() (*appNameCatalog, error) {
-	if m := steamAppNameMapInMemory(); m != nil {
-		return m, nil
-	}
+// steamAppNamesKnown reports how many ids the lookup currently remembers.
+func steamAppNamesKnown() int {
+	steamAppNameLookup.mu.Lock()
+	defer steamAppNameLookup.mu.Unlock()
+	return len(steamAppNameLookup.known)
+}
 
-	steamAppNameMapLoadMu.Lock()
-	defer steamAppNameMapLoadMu.Unlock()
-	if m := steamAppNameMapInMemory(); m != nil {
-		return m, nil
+// parseWantedAppIDs turns app ids into catalogue keys, dropping duplicates and
+// anything that is not a Steam app id: no lookup could reach those.
+func parseWantedAppIDs(appIDs []string) []uint32 {
+	out := make([]uint32, 0, len(appIDs))
+	seen := make(map[uint32]struct{}, len(appIDs))
+	for _, s := range appIDs {
+		id, ok := parseCatalogAppID(s)
+		if !ok {
+			continue
+		}
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		out = append(out, id)
 	}
-	m, err := loadAppNameMapFromDisk()
+	return out
+}
+
+// lookupCachedAppNames returns the cache file's names for want, reading the file
+// only for ids it has not been asked about since it last changed. One caller at
+// a time reads, so a preload and the Steam page's own request share one pass.
+func lookupCachedAppNames(want []uint32) (*appNameCatalog, error) {
+	p, err := appIdsUserPath()
 	if err != nil {
 		return nil, err
 	}
-	if !m.looksValid() {
-		return nil, fmt.Errorf("steam app name map cache invalid")
+	l := &steamAppNameLookup
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	st, err := os.Stat(p)
+	if err != nil {
+		return nil, err
 	}
-	setSteamAppNameMapMemory(m)
-	return m, nil
+	if l.known == nil || !st.ModTime().Equal(l.modTime) || st.Size() != l.size {
+		l.known, l.modTime, l.size = map[uint32]string{}, st.ModTime(), st.Size()
+	}
+	missing := make(map[uint32]struct{})
+	for _, id := range want {
+		if _, ok := l.known[id]; !ok {
+			missing[id] = struct{}{}
+		}
+	}
+	if len(missing) > 0 {
+		f, err := os.Open(p)
+		if err != nil {
+			return nil, err
+		}
+		found, named, err := lookupAppNamesJSON(f, missing)
+		f.Close()
+		if err != nil {
+			return nil, err
+		}
+		if !named {
+			return nil, fmt.Errorf("steam app name map cache invalid")
+		}
+		for id := range missing {
+			l.known[id] = found[id]
+		}
+	}
+
+	b := newAppNameCatalogBuilder(len(want), 0)
+	for _, id := range want {
+		if nm := l.known[id]; nm != "" {
+			_ = b.add(id, []byte(nm))
+		}
+	}
+	return b.build(), nil
 }
 
-// steamAppNameMapInMemory returns the loaded catalogue, or nil before anything
-// has needed it.
-func steamAppNameMapInMemory() *appNameCatalog {
-	steamAppNameMapMu.RLock()
-	defer steamAppNameMapMu.RUnlock()
-	if steamAppNameMapMem.looksValid() {
-		return steamAppNameMapMem
-	}
-	return nil
-}
-
-// PreloadSteamAppNames starts loading the Steam app catalogue in the
-// background, so it is ready by the time a Steam screen asks for game names.
-// The home page calls it when the Steam tile is hovered or focused; nothing
-// loads it at startup, since many users never open Steam at all. It returns at
-// once and does nothing if the catalogue is already loaded or loading.
+// PreloadSteamAppNames reads, in the background, the names the Steam screens
+// will ask for first - the installed games without a manifest name and every
+// game in the stored libraries - downloading the catalogue if it is missing, so
+// the games list is ready by the time a Steam screen opens. The home page calls
+// it when the Steam tile is hovered or focused and the Steam page when it
+// mounts; nothing does at startup, since many users never open Steam at all. It
+// returns at once and does nothing if a preload is already running.
 func (s *SteamService) PreloadSteamAppNames() {
 	preloadSteamAppNames()
 }
 
-// ReleaseSteamAppNames is called when the Steam switcher closes. The catalogue
-// is dropped from memory once Steam has gone unused for
-// steamAppNameMapIdleRelease; a preload before then keeps it.
+// ReleaseSteamAppNames is called when the Steam switcher closes. The names read
+// for it are dropped once Steam has gone unused for steamAppNameMapIdleRelease;
+// a preload before then keeps them.
 func (s *SteamService) ReleaseSteamAppNames() {
 	scheduleSteamAppNameMapRelease()
 }
@@ -377,10 +413,8 @@ func scheduleSteamAppNameMapRelease() {
 			return // cancelled or rescheduled after this one fired
 		}
 		steamAppNameMapReleaseTimer = nil
-		// Whoever is still mid-lookup keeps their reference; the catalogue is
-		// immutable and the GC frees it once they finish.
-		setSteamAppNameMapMemory(nil)
-		steamLog().Info("steam app name map released from memory: Steam unused")
+		resetSteamAppNameLookup()
+		steamLog().Info("steam app names released from memory: Steam unused")
 	})
 	steamAppNameMapReleaseTimer = timer
 }
@@ -394,9 +428,28 @@ func cancelSteamAppNameMapRelease() {
 	}
 }
 
+// steamPreloadAppIDsFn lists the ids a preload reads names for. A var so tests
+// keep the machine's own Steam install out of it.
+var steamPreloadAppIDsFn = steamPreloadAppIDs
+
+func steamPreloadAppIDs() []string {
+	var ids []string
+	if root, err := installRoot(); err == nil && strings.TrimSpace(root) != "" {
+		ids = unnamedInstalledAppIDs(installedAppIDs(root))
+	}
+	if entries, err := ownedgames.Load(); err == nil {
+		for _, entry := range entries {
+			for _, appID := range entry.AppIDs {
+				ids = append(ids, strconv.FormatUint(uint64(appID), 10))
+			}
+		}
+	}
+	return ids
+}
+
 func preloadSteamAppNames() {
 	cancelSteamAppNameMapRelease()
-	if steamAppNameMapInMemory() != nil || !steamAppNameMapPreloading.CompareAndSwap(false, true) {
+	if !steamAppNameMapPreloading.CompareAndSwap(false, true) {
 		return
 	}
 	go func() {
@@ -404,8 +457,8 @@ func preloadSteamAppNames() {
 		defer steamAppNameMapPreloading.Store(false)
 		ctx, cancel := context.WithTimeout(context.Background(), steamAppNameMapOnDemandTimeout)
 		defer cancel()
-		if _, err := ensureAppNameMap(ctx); err != nil {
-			steamLog().Info("steam app name map preload failed", slog.Any("err", err))
+		if _, err := steamAppNamesFor(ctx, steamPreloadAppIDsFn()); err != nil {
+			steamLog().Info("steam app names preload failed", slog.Any("err", err))
 		}
 	}()
 }
@@ -458,12 +511,9 @@ func downloadAndStoreAppNameMap(ctx context.Context, reason string) error {
 		if err := saveAppNameMapToDisk(names); err != nil {
 			return err
 		}
-		// A refresh replaces a catalogue already in memory. One nothing has
-		// asked for yet stays on disk: the daily refresh must not load the
-		// catalogue into an app that never opens Steam.
-		if reason == "on-demand-missing" || steamAppNameMapInMemory() != nil {
-			setSteamAppNameMapMemory(names)
-		}
+		// Names already read came from the old file. The new catalogue itself
+		// is not kept: the screens read back only the names they show.
+		resetSteamAppNameLookup()
 		logArgs := []any{
 			slog.String("reason", reason),
 			slog.String("source", source.url),
@@ -519,8 +569,8 @@ func tryStartAppNameMapRefresh(reason string) {
 }
 
 // StartSteamAppListMonitor refreshes AppIdsUser.json immediately when it is older
-// than 24 hours, and keeps refreshing it every 24 hours. It does not load the
-// catalogue into memory: see PreloadSteamAppNames.
+// than 24 hours, and keeps refreshing it every 24 hours. It reads no names: see
+// PreloadSteamAppNames.
 func StartSteamAppListMonitor() {
 	go runSteamAppNameMapMonitor()
 }
@@ -654,12 +704,19 @@ func fetchSteamAppNameMapRaw(ctx context.Context, source steamAppNameMapSource) 
 	return body, nil
 }
 
-func ensureAppNameMap(ctx context.Context) (*appNameCatalog, error) {
-	if m, err := getSteamAppNameMapCached(); err == nil {
+// steamAppNamesFor returns the catalogue's names for appIDs, downloading the
+// catalogue first if there is no usable cache file. With nothing to look up it
+// touches neither disk nor network.
+func steamAppNamesFor(ctx context.Context, appIDs []string) (*appNameCatalog, error) {
+	want := parseWantedAppIDs(appIDs)
+	if len(want) == 0 {
+		return nil, nil
+	}
+	if names, err := lookupCachedAppNames(want); err == nil {
 		if !appclient.IsOfflineMode() && steamAppNameMapCacheExpired() {
 			tryStartAppNameMapRefresh("on-demand-stale")
 		}
-		return m, nil
+		return names, nil
 	}
 
 	if appclient.IsOfflineMode() {
@@ -675,7 +732,7 @@ func ensureAppNameMap(ctx context.Context) (*appNameCatalog, error) {
 	if err := downloadAndStoreAppNameMap(ctx, "on-demand-missing"); err != nil {
 		return nil, fmt.Errorf("steam app name map: %w", err)
 	}
-	return getSteamAppNameMapCached()
+	return lookupCachedAppNames(want)
 }
 
 // resolveAppName is the shared fallback chain for an app with no manifest name:
@@ -690,23 +747,28 @@ func resolveAppName(names *appNameCatalog, local map[string]string, appID string
 	return "App " + appID
 }
 
-// BuildInstalledGamesList resolves names for installed ids using AppIdsUser.json.
+// BuildInstalledGamesList resolves names for installed ids. The appmanifest names
+// most of them; AppIdsUser.json is read only for the rest.
 func BuildInstalledGamesList(ctx context.Context, steamRoot string) []InstalledGameInfo {
 	installed := installedAppIDs(steamRoot)
 
-	names, err := ensureAppNameMap(ctx)
+	names, err := steamAppNamesFor(ctx, unnamedInstalledAppIDs(installed))
 	if err != nil {
 		names = nil
 	}
 	return namedInstalledGames(installed, names, appInfoNamesFn())
 }
 
-// buildInstalledGamesListWithNames is BuildInstalledGamesList for a caller that
-// already holds the name map. The catalogue is ~180k entries, several megabytes,
-// so a screen that needs names twice resolves it once and threads the map through
-// instead. The appinfo cache is threaded for the same reason.
-func buildInstalledGamesListWithNames(steamRoot string, names *appNameCatalog, local map[string]string) []InstalledGameInfo {
-	return namedInstalledGames(installedAppIDs(steamRoot), names, local)
+// unnamedInstalledAppIDs lists the installed apps whose appmanifest carries no
+// name, the only ones the catalogue has to be read for.
+func unnamedInstalledAppIDs(installed map[string]string) []string {
+	var ids []string
+	for id, manifestName := range installed {
+		if strings.TrimSpace(manifestName) == "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 // namedInstalledGames resolves each installed app's display name.

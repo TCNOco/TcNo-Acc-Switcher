@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -104,8 +105,8 @@ func TestAppNameCatalogJSONRoundTrip(t *testing.T) {
 func writeAppNameCacheForTest(t *testing.T) {
 	t.Helper()
 	paths.ResetForTest(t.TempDir())
-	setSteamAppNameMapMemory(nil)
-	t.Cleanup(func() { setSteamAppNameMapMemory(nil) })
+	resetSteamAppNameLookup()
+	t.Cleanup(resetSteamAppNameLookup)
 	cachePath, err := appIdsUserPath()
 	if err != nil {
 		t.Fatal(err)
@@ -119,8 +120,9 @@ func writeAppNameCacheForTest(t *testing.T) {
 }
 
 // The daily refresh runs in every install, Steam user or not, so it must leave
-// a catalogue nothing has asked for on disk.
-func TestAppNameMapRefreshDoesNotLoadUnusedCatalogue(t *testing.T) {
+// the catalogue on disk, and a refresh must not leave names read from the old
+// file behind.
+func TestAppNameMapRefreshKeepsNoNamesInMemory(t *testing.T) {
 	writeAppNameCacheForTest(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write(validSteamAppArrayJSON())
@@ -133,58 +135,93 @@ func TestAppNameMapRefreshDoesNotLoadUnusedCatalogue(t *testing.T) {
 	if err := downloadAndStoreAppNameMap(context.Background(), "startup-stale"); err != nil {
 		t.Fatal(err)
 	}
-	if steamAppNameMapInMemory() != nil {
-		t.Fatal("a background refresh loaded the catalogue into memory")
+	if n := steamAppNamesKnown(); n != 0 {
+		t.Fatalf("a background refresh read %d names into memory", n)
 	}
 
-	if _, err := getSteamAppNameMapCached(); err != nil {
+	if _, err := lookupCachedAppNames([]uint32{730}); err != nil {
 		t.Fatal(err)
 	}
 	if err := downloadAndStoreAppNameMap(context.Background(), "scheduled"); err != nil {
 		t.Fatal(err)
 	}
-	if steamAppNameMapInMemory() == nil {
-		t.Fatal("a refresh should replace a catalogue already in memory")
+	if n := steamAppNamesKnown(); n != 0 {
+		t.Fatalf("a refresh kept %d names read from the old file", n)
 	}
 }
 
-func TestPreloadSteamAppNamesLoadsCatalogue(t *testing.T) {
+func TestLookupAppNamesJSONMatchesFullDecode(t *testing.T) {
+	raw := validSteamAppArrayJSON()
+	full, err := decodeAppNameCatalogJSON(bytes.NewReader(raw), len(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[uint32]struct{}{730: {}, 440: {}, 4294967295: {}}
+	found, named, err := lookupAppNamesJSON(bytes.NewReader(raw), want)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !named {
+		t.Fatal("named should be true for a catalogue with names")
+	}
+	for id := range want {
+		key := strconv.FormatUint(uint64(id), 10)
+		if found[id] != full.name(key) {
+			t.Errorf("%d: lookup %q, full decode %q", id, found[id], full.name(key))
+		}
+	}
+	if _, _, err := lookupAppNamesJSON(strings.NewReader(`{"730": 5}`), want); err == nil {
+		t.Fatal("a non-string value should be an error, as in a full decode")
+	}
+}
+
+func TestPreloadSteamAppNamesReadsNames(t *testing.T) {
 	writeAppNameCacheForTest(t)
+	restore := steamPreloadAppIDsFn
+	steamPreloadAppIDsFn = func() []string { return []string{"730"} }
+	t.Cleanup(func() { steamPreloadAppIDsFn = restore })
+
 	preloadSteamAppNames()
 	deadline := time.Now().Add(5 * time.Second)
-	for steamAppNameMapInMemory() == nil || steamAppNameMapPreloading.Load() {
+	for steamAppNamesKnown() == 0 || steamAppNameMapPreloading.Load() {
 		if time.Now().After(deadline) {
-			t.Fatal("preload never loaded the catalogue")
+			t.Fatal("preload never read the names")
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
-	if got := steamAppNameMapInMemory().name("730"); got != "Counter-Strike 2" {
-		t.Fatalf("name(730) = %q", got)
-	}
 }
 
-func TestReleaseSteamAppNamesDropsCatalogueUnlessPreloaded(t *testing.T) {
+func TestReleaseSteamAppNamesDropsNamesUnlessPreloaded(t *testing.T) {
 	writeAppNameCacheForTest(t)
 	restore := steamAppNameMapIdleRelease
 	steamAppNameMapIdleRelease = 20 * time.Millisecond
-	t.Cleanup(func() { steamAppNameMapIdleRelease = restore; cancelSteamAppNameMapRelease() })
+	restoreIDs := steamPreloadAppIDsFn
+	steamPreloadAppIDsFn = func() []string { return []string{"730"} }
+	t.Cleanup(func() {
+		steamAppNameMapIdleRelease = restore
+		steamPreloadAppIDsFn = restoreIDs
+		cancelSteamAppNameMapRelease()
+	})
 
-	if _, err := getSteamAppNameMapCached(); err != nil {
+	if _, err := lookupCachedAppNames([]uint32{730}); err != nil {
 		t.Fatal(err)
 	}
-	// Leaving Steam and coming straight back keeps it.
+	// Leaving Steam and coming straight back keeps them.
 	scheduleSteamAppNameMapRelease()
 	preloadSteamAppNames()
 	time.Sleep(80 * time.Millisecond)
-	if steamAppNameMapInMemory() == nil {
+	if steamAppNamesKnown() == 0 {
 		t.Fatal("a preload after leaving Steam should cancel the release")
+	}
+	for steamAppNameMapPreloading.Load() {
+		time.Sleep(5 * time.Millisecond)
 	}
 
 	scheduleSteamAppNameMapRelease()
 	deadline := time.Now().Add(5 * time.Second)
-	for steamAppNameMapInMemory() != nil {
+	for steamAppNamesKnown() != 0 {
 		if time.Now().After(deadline) {
-			t.Fatal("the catalogue was never released")
+			t.Fatal("the names were never released")
 		}
 		time.Sleep(5 * time.Millisecond)
 	}

@@ -182,7 +182,7 @@ func TestDownloadAppNameMapFallsBackToJSONMirror(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			paths.ResetForTest(t.TempDir())
-			t.Cleanup(func() { setSteamAppNameMapMemory(nil) })
+			t.Cleanup(func() { resetSteamAppNameLookup() })
 
 			var hits []string
 			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -209,7 +209,7 @@ func TestDownloadAppNameMapFallsBackToJSONMirror(t *testing.T) {
 			if len(hits) != 2 {
 				t.Fatalf("expected both sources tried, got %v", hits)
 			}
-			m, err := getSteamAppNameMapCached()
+			m, err := lookupCachedAppNames([]uint32{440, 730})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -223,7 +223,7 @@ func TestDownloadAppNameMapFallsBackToJSONMirror(t *testing.T) {
 func TestDownloadAppNameMapPrefersCompact(t *testing.T) {
 	paths.ResetForTest(t.TempDir())
 	t.Cleanup(func() {
-		setSteamAppNameMapMemory(nil)
+		resetSteamAppNameLookup()
 	})
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -246,7 +246,7 @@ func TestDownloadAppNameMapPrefersCompact(t *testing.T) {
 	if err := downloadAndStoreAppNameMap(context.Background(), "test"); err != nil {
 		t.Fatal(err)
 	}
-	m, err := getSteamAppNameMapCached()
+	m, err := lookupCachedAppNames([]uint32{440, 730})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func TestDownloadAppNameMapPrefersCompact(t *testing.T) {
 // must not scale with the number of sources tried.
 func TestEnsureAppNameMapBoundsBlockingDownload(t *testing.T) {
 	paths.ResetForTest(t.TempDir())
-	t.Cleanup(func() { setSteamAppNameMapMemory(nil) })
+	t.Cleanup(func() { resetSteamAppNameLookup() })
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
@@ -280,7 +280,7 @@ func TestEnsureAppNameMapBoundsBlockingDownload(t *testing.T) {
 	t.Cleanup(func() { steamAppNameMapOnDemandTimeout = restoreTimeout })
 
 	start := time.Now()
-	if _, err := ensureAppNameMap(context.Background()); err == nil {
+	if _, err := steamAppNamesFor(context.Background(), []string{"730"}); err == nil {
 		t.Fatal("expected the blocking download to fail")
 	}
 	if elapsed := time.Since(start); elapsed > 4*steamAppNameMapOnDemandTimeout {
