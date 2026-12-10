@@ -7,6 +7,7 @@
   import PromptModalBody from "./modals/PromptModalBody.svelte";
   import PasswordSetupModalBody from "./modals/PasswordSetupModalBody.svelte";
   import TagExpiryModalBody from "./modals/TagExpiryModalBody.svelte";
+  import ShortcutPropertiesModalBody from "./modals/ShortcutPropertiesModalBody.svelte";
   import FolderPickerModalBody from "./modals/FolderPickerModalBody.svelte";
   import FeedbackModalBody from "./modals/FeedbackModalBody.svelte";
   import CrashReportModalBody from "./modals/CrashReportModalBody.svelte";
@@ -114,6 +115,14 @@
           initialDate={shown.initialDate ?? ""}
           initialTime={shown.initialTime ?? ""}
           positiveLabel={shown.positiveLabel ?? $t("Ok")}
+          negativeLabel={shown.negativeLabel ?? $t("Button_Cancel")}
+          on:resolve={onResolve}
+        />
+      {:else if shown.kind === "shortcutProperties"}
+        <ShortcutPropertiesModalBody
+          platformName={shown.platformName}
+          properties={shown.properties}
+          positiveLabel={shown.positiveLabel ?? $t("Save")}
           negativeLabel={shown.negativeLabel ?? $t("Button_Cancel")}
           on:resolve={onResolve}
         />

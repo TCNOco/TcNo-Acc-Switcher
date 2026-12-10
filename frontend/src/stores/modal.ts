@@ -6,6 +6,7 @@ import type {
   SteamGuardModalController,
   SteamGuardModalEntry,
 } from "../lib/steamGuardModal";
+import type { ShortcutProperties } from "../../bindings/TcNo-Acc-Switcher/internal/shortcuts/models.js";
 
 type ModalBase = { id: number; authenticatorLayout?: boolean };
 
@@ -59,6 +60,14 @@ type ActiveModal =
       initialScope?: "account" | "all";
       initialDate?: string;
       initialTime?: string;
+      positiveLabel?: string;
+      negativeLabel?: string;
+    })
+  | (ModalBase & {
+      kind: "shortcutProperties";
+      title: string;
+      platformName: string;
+      properties: ShortcutProperties;
       positiveLabel?: string;
       negativeLabel?: string;
     })
@@ -275,6 +284,20 @@ export function openTagExpiryModal(opts: {
       positiveLabel: opts.positiveLabel,
       negativeLabel: opts.negativeLabel,
     });
+  });
+}
+
+/** Resolves true once the body has saved, null when cancelled. */
+export function openShortcutPropertiesModal(opts: {
+  title: string;
+  platformName: string;
+  properties: ShortcutProperties;
+  positiveLabel?: string;
+  negativeLabel?: string;
+}): Promise<boolean | null> {
+  return new Promise((resolve) => {
+    resolver = resolve as (value: unknown) => void;
+    activeModal.set({ id: bumpId(), kind: "shortcutProperties", ...opts });
   });
 }
 

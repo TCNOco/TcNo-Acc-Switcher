@@ -30,7 +30,7 @@ interface Window {
 /** Typings for Wails shortcuts bindings (see `wails-shortcuts-service` path in tsconfig / Vite alias). */
 declare module "wails-shortcuts-service" {
   import type { CancellablePromise } from "@wailsio/runtime"
-  import type { ShortcutDTO, ShortcutResult } from "../bindings/TcNo-Acc-Switcher/internal/shortcuts/models.js"
+  import type { ShortcutDTO, ShortcutProperties, ShortcutResult } from "../bindings/TcNo-Acc-Switcher/internal/shortcuts/models.js"
 
   export function CreateAccountShortcut(
     platformKey: string,
@@ -83,4 +83,15 @@ declare module "wails-shortcuts-service" {
     dropdown: string[],
   ): CancellablePromise<void>
   export function ScanShortcuts(platformKey: string): CancellablePromise<void>
+  export function GetShortcutProperties(
+    platformKey: string,
+    fileName: string,
+  ): CancellablePromise<ShortcutProperties>
+  export function SaveShortcutProperties(
+    platformKey: string,
+    fileName: string,
+    target: string,
+    arguments: string,
+    workingDir: string,
+  ): CancellablePromise<void>
 }

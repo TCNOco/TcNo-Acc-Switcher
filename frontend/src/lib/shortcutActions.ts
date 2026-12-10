@@ -9,6 +9,7 @@ import { LaunchPlatformAs } from "../../bindings/TcNo-Acc-Switcher/internal/plat
 import { reportLaunchFailure } from "./adminFlow";
 import { formatToastWithError } from "./formatWailsError";
 import { pushShortcutCreatedToast } from "./shortcutToast";
+import { openShortcutPropertiesModal } from "../stores/modal";
 
 function shortcutProgramLabel(fileName: string, displayName?: string): string {
   const label = String(displayName ?? "").trim();
@@ -115,6 +116,40 @@ export async function closeShortcut(
   }
 }
 
+/** Opens the Shortcut tab editor; the body saves, so this only reports the outcome. */
+export async function editShortcutProperties(
+  platformName: string,
+  fileName: string,
+  onRefresh: () => Promise<void>,
+  displayName?: string,
+): Promise<void> {
+  const tr = get(t);
+  const name = shortcutProgramLabel(fileName, displayName);
+  let properties;
+  try {
+    properties = await Shortcuts.GetShortcutProperties(platformName, fileName);
+  } catch (e) {
+    pushToast({
+      type: "error",
+      message: formatToastWithError(tr("Shortcut_Properties_LoadFailed"), e),
+      duration: 8000,
+    });
+    return;
+  }
+  const saved = await openShortcutPropertiesModal({
+    title: tr("Shortcut_Properties_Title", { name }),
+    platformName,
+    properties,
+  });
+  if (!saved) return;
+  await onRefresh();
+  pushToast({
+    type: "success",
+    message: tr("Shortcut_Properties_Saved", { name }),
+    duration: 4000,
+  });
+}
+
 export function buildShortcutContextMenu(opts: {
   platformName: string;
   fileName: string;
@@ -123,6 +158,8 @@ export function buildShortcutContextMenu(opts: {
   /** Absent when the shortcut starts no program, which leaves nothing to close. */
   onClose?: () => void;
   onHide: () => void;
+  /** Absent for shortcuts with no target to edit, such as .url links. */
+  onProperties?: () => void;
   reorder?: () => {
     canMoveLeft: boolean;
     canMoveRight: boolean;
@@ -241,6 +278,15 @@ export function buildShortcutContextMenu(opts: {
         disabled: busy,
         action: opts.onHide,
       },
+      ...(opts.onProperties && caps.shortcuts
+        ? [
+            {
+              label: tr("Context_ShortcutProperties"),
+              disabled: busy,
+              action: opts.onProperties,
+            },
+          ]
+        : []),
     ];
   };
 }

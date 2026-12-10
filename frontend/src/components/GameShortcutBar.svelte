@@ -76,7 +76,7 @@
   import { t } from "../stores/i18n";
   import { HasShortcutMainExe } from "../../bindings/TcNo-Acc-Switcher/internal/platform/platformservice.js";
   import { fileDropAcceptor } from "../stores/fileDrop";
-  import { runShortcut, closeShortcut, hideShortcut, openShortcutFolder, buildShortcutContextMenu, buildPlatformContextMenu } from "../lib/shortcutActions";
+  import { runShortcut, closeShortcut, hideShortcut, editShortcutProperties, openShortcutFolder, buildShortcutContextMenu, buildPlatformContextMenu } from "../lib/shortcutActions";
   import { tooltip } from "../lib/actions/tooltip";
   import { DUR, scaleFade } from "../lib/animation";
   import { platformIconSrc } from "../lib/platformIcon";
@@ -445,6 +445,10 @@
       onHide: () => {
         void hideShortcut(platformName, fn, () => refreshFromServer());
       },
+      // Only a .lnk has a target and arguments to edit.
+      onProperties: r && !r.isUrl && !r.isPlatformExe
+        ? () => { void editShortcutProperties(platformName, fn, () => refreshFromServer(), r.displayName); }
+        : undefined,
     });
   }
 
