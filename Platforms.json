@@ -811,6 +811,36 @@
       },
       "UniqueIdFile": "%Platform_Folder%\\tdata\\TcNoAccSwitcher-ID.instance",
       "UniqueIdMethod": "CREATE_ID_FILE"
+    },
+    "WhatsApp (Microsoft Store)": {
+      "Identifiers": [ "wa", "whatsapp" ],
+      "ExeLocationDefault": "C:\\Windows\\explorer.exe",
+      "GetPathFromShortcutNamed": "WhatsApp",
+      "ExeExtraArgs": "shell:AppsFolder\\5319275A.WhatsAppDesktop_cv1g1gvanyjgm!App",
+      "ExesToEnd": [ "WhatsApp.Root.exe" ],
+      "PathListToClear": [ "SAME_AS_LOGIN_FILES" ],
+      "LoginFiles": {
+        "%LocalAppData%\\Packages\\5319275A.WhatsAppDesktop_cv1g1gvanyjgm\\LocalState\\session.db*": "LocalState\\session\\",
+        "%LocalAppData%\\Packages\\5319275A.WhatsAppDesktop_cv1g1gvanyjgm\\LocalState\\sessions\\": "LocalState\\sessions\\",
+        "%LocalAppData%\\Packages\\5319275A.WhatsAppDesktop_cv1g1gvanyjgm\\LocalState\\TcNoAccSwitcher-ID.instance": "LocalState\\TcNoAccSwitcher-ID.instance",
+        "%LocalAppData%\\Packages\\5319275A.WhatsAppDesktop_cv1g1gvanyjgm\\LocalCache\\EBWebView\\Default\\IndexedDB\\": "EBWebView\\IndexedDB\\",
+        "%LocalAppData%\\Packages\\5319275A.WhatsAppDesktop_cv1g1gvanyjgm\\LocalCache\\EBWebView\\Default\\Local Storage\\": "EBWebView\\Local Storage\\",
+        "%LocalAppData%\\Packages\\5319275A.WhatsAppDesktop_cv1g1gvanyjgm\\LocalCache\\EBWebView\\Default\\Network\\Cookies": "EBWebView\\Network\\Cookies",
+        "%LocalAppData%\\Packages\\5319275A.WhatsAppDesktop_cv1g1gvanyjgm\\LocalCache\\EBWebView\\Default\\Network\\Cookies-journal": "EBWebView\\Network\\Cookies-journal"
+      },
+      "AllFilesRequired": false,
+      "DisabledByDefault": true,
+      "ExitBeforeInteract": true,
+      "ExitBeforeSave": true,
+      "Extras": {
+        "ClosingMethod": "TaskKill",
+        "SearchStartMenuForIcon": true,
+        "CachePaths": [
+          "%LocalAppData%\\Packages\\5319275A.WhatsAppDesktop_cv1g1gvanyjgm\\LocalState\\sessions\\*\\transfers"
+        ]
+      },
+      "UniqueIdFile": "%LocalAppData%\\Packages\\5319275A.WhatsAppDesktop_cv1g1gvanyjgm\\LocalState\\TcNoAccSwitcher-ID.instance",
+      "UniqueIdMethod": "CREATE_ID_FILE"
     }
   },
   "Platform-WIP": {
