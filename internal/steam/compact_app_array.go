@@ -3,7 +3,7 @@ package steam
 import (
 	"encoding/binary"
 	"fmt"
-	"strconv"
+	"math"
 )
 
 // Compact app array, v1: "TCAA", version byte, uvarint record count, then one
@@ -21,20 +21,20 @@ const (
 	compactAppArrayMaxPrealloc = 1 << 20
 )
 
-func parseAppNameMapCompact(raw []byte) (map[string]string, error) {
+func parseAppNameMapCompact(raw []byte) (*appNameCatalog, error) {
 	m, err := decodeCompactAppArray(raw)
 	if err != nil {
 		return nil, err
 	}
-	if !steamAppNameMapLooksValid(m) {
+	if !m.looksValid() {
 		return nil, fmt.Errorf("steam app name map invalid")
 	}
 	return m, nil
 }
 
-// decodeCompactAppArray returns the same map[decimal app id]name shape as
-// parseAppNameMapJSON.
-func decodeCompactAppArray(raw []byte) (map[string]string, error) {
+// decodeCompactAppArray returns the same catalogue as parseAppNameMapJSON. Ids
+// past 32 bits are not Steam app ids, so they are checked and then dropped.
+func decodeCompactAppArray(raw []byte) (*appNameCatalog, error) {
 	if len(raw) > compactAppArrayMaxBytes {
 		return nil, fmt.Errorf("compact app array: %d bytes over %d limit", len(raw), compactAppArrayMaxBytes)
 	}
@@ -58,7 +58,7 @@ func decodeCompactAppArray(raw []byte) (map[string]string, error) {
 		return nil, fmt.Errorf("compact app array: record count %d over %d limit", count, compactAppArrayMaxCount)
 	}
 
-	m := make(map[string]string, compactAppArrayPrealloc(count, len(rest)))
+	b := newAppNameCatalogBuilder(compactAppArrayPrealloc(count, len(rest)), len(rest))
 	var id uint64
 	for i := uint64(0); i < count; i++ {
 		delta, n := binary.Uvarint(rest)
@@ -85,13 +85,17 @@ func decodeCompactAppArray(raw []byte) (map[string]string, error) {
 		if uint64(len(rest)) < nameLen {
 			return nil, fmt.Errorf("compact app array: name at record %d runs past end of buffer", i)
 		}
-		m[strconv.FormatUint(id, 10)] = string(rest[:nameLen])
+		if id <= math.MaxUint32 {
+			if err := b.add(uint32(id), rest[:nameLen]); err != nil {
+				return nil, err
+			}
+		}
 		rest = rest[nameLen:]
 	}
 	if len(rest) != 0 {
 		return nil, fmt.Errorf("compact app array: %d trailing bytes", len(rest))
 	}
-	return m, nil
+	return b.build(), nil
 }
 
 // compactAppArrayPrealloc sizes the map from the count header without trusting

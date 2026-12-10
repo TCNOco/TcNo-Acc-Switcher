@@ -1,0 +1,93 @@
+package steam
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func TestAppNameCatalogLookup(t *testing.T) {
+	c := newAppNameCatalog(map[string]string{"730": "Counter-Strike 2", "10": "Ten", "440": "", "not-an-id": "x"})
+	cases := map[string]string{
+		"730":   "Counter-Strike 2",
+		"10":    "Ten",
+		"440":   "",
+		"0730":  "", // a map keyed "730" would miss this too
+		"":      "",
+		"-730":  "",
+		"99999": "",
+	}
+	for id, want := range cases {
+		if got := c.name(id); got != want {
+			t.Errorf("name(%q) = %q, want %q", id, got, want)
+		}
+	}
+	if c.len() != 3 {
+		t.Fatalf("len = %d, want 3 (the non-numeric key is unreachable)", c.len())
+	}
+	var nilCatalog *appNameCatalog
+	if nilCatalog.name("730") != "" || nilCatalog.len() != 0 || nilCatalog.looksValid() {
+		t.Fatal("a nil catalogue must read as empty")
+	}
+}
+
+// The streaming decoder replaced json.Unmarshal into a map, so it has to accept
+// and resolve what that did.
+func TestDecodeAppNameCatalogJSONMatchesMapUnmarshal(t *testing.T) {
+	raw := []byte("{\"730\": \"Counter-Strike 2\", \"10\": \"Ten\", \"440\": null, \"name\": \"skipped\",\n" +
+		"\"10\": \"Ten again\", \"570\": \"Dota \\u0032\", \"20\": \"bad \xff utf8\"}")
+	c, err := decodeAppNameCatalogJSON(bytes.NewReader(raw), len(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]string
+	if err := json.Unmarshal(raw, &m); err != nil {
+		t.Fatal(err)
+	}
+	for id, want := range m {
+		if id == "name" {
+			continue
+		}
+		if got := c.name(id); got != want {
+			t.Errorf("name(%q) = %q, map has %q", id, got, want)
+		}
+	}
+	if c.len() != len(m)-1 {
+		t.Fatalf("len = %d, want %d", c.len(), len(m)-1)
+	}
+}
+
+func TestDecodeAppNameCatalogJSONRejects(t *testing.T) {
+	for name, raw := range map[string]string{
+		"array":         `["730"]`,
+		"number value":  `{"730": 5}`,
+		"truncated":     `{"730": "Counter`,
+		"trailing data": `{"730": "Counter-Strike 2"} {}`,
+		"empty input":   ``,
+	} {
+		if _, err := decodeAppNameCatalogJSON(strings.NewReader(raw), len(raw)); err == nil {
+			t.Errorf("%s: expected an error", name)
+		}
+	}
+}
+
+func TestAppNameCatalogJSONRoundTrip(t *testing.T) {
+	want := map[string]string{"730": "Counter-Strike 2", "10": "Ten", "440": "", "570": `Quote " and <tag> & slash \`}
+	raw := appendAppNameCatalogJSON(nil, newAppNameCatalog(want))
+	var got map[string]string
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatalf("written cache is not JSON an older build can read: %v\n%s", err, raw)
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d entries, want %d", len(got), len(want))
+	}
+	for id, name := range want {
+		if got[id] != name {
+			t.Errorf("%s: got %q, want %q", id, got[id], name)
+		}
+	}
+	if string(appendAppNameCatalogJSON(nil, &appNameCatalog{})) != "{}" {
+		t.Fatal("an empty catalogue should write {}")
+	}
+}

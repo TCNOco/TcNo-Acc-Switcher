@@ -94,7 +94,7 @@ func (s *SteamService) GetOwnedGamesList() ([]OwnedGameDTO, error) {
 	// cache is read once here for the same reason.
 	names, err := ensureAppNameMap(context.Background())
 	if err != nil {
-		names = map[string]string{}
+		names = nil
 	}
 	local := appInfoNamesFn()
 
@@ -154,7 +154,7 @@ func sortOwnedGames(list []OwnedGameDTO) {
 // installedGamesForOwnedList lists the games on this machine, named from the map
 // the caller already resolved. A missing or unreadable Steam install is not an
 // error here: the stored libraries stand on their own.
-func installedGamesForOwnedList(names, local map[string]string) []InstalledGameInfo {
+func installedGamesForOwnedList(names *appNameCatalog, local map[string]string) []InstalledGameInfo {
 	root, err := installRoot()
 	if err != nil || strings.TrimSpace(root) == "" {
 		return nil
@@ -165,7 +165,7 @@ func installedGamesForOwnedList(names, local map[string]string) []InstalledGameI
 // ownedGameName matches what BuildInstalledGamesList does for an app the name
 // map has never heard of, so the two halves of the list read alike. There is no
 // appmanifest step here: an owned app that is not installed has no manifest.
-func ownedGameName(names, local map[string]string, appID string) string {
+func ownedGameName(names *appNameCatalog, local map[string]string, appID string) string {
 	return resolveAppName(names, local, appID)
 }
 

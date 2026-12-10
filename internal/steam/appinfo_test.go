@@ -229,7 +229,7 @@ func TestParseAppInfoEmptyAndGarbage(t *testing.T) {
 // The appinfo cache is the last stop: it only answers for an app neither the
 // manifest nor the catalogue map could name.
 func TestResolveAppNameFallbackOrder(t *testing.T) {
-	names := map[string]string{"730": "Counter-Strike 2"}
+	names := newAppNameCatalog(map[string]string{"730": "Counter-Strike 2"})
 	local := map[string]string{"730": "Counter-Strike 2 (stale local)", "584210": "Ghost Recon Wildlands Open Beta"}
 
 	if got := resolveAppName(names, local, "730"); got != "Counter-Strike 2" {

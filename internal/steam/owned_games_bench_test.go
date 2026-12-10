@@ -156,16 +156,17 @@ func benchGameName(rng *rand.Rand) string {
 	return b.String()
 }
 
-func useOwnedGamesBenchRoot(b *testing.B, data *ownedGamesBenchData, installed func(map[string]string, map[string]string) []InstalledGameInfo) {
+func useOwnedGamesBenchRoot(b *testing.B, data *ownedGamesBenchData, installed func(*appNameCatalog, map[string]string) []InstalledGameInfo) {
 	b.Helper()
 	paths.ResetForTest(b.TempDir())
 
 	// A fresh AppIdsUser.json on disk is what keeps ensureAppNameMap from firing
 	// a background download at the mirror mid-benchmark.
-	if err := saveAppNameMapToDisk(data.names); err != nil {
+	catalog := newAppNameCatalog(data.names)
+	if err := saveAppNameMapToDisk(catalog); err != nil {
 		b.Fatal(err)
 	}
-	setSteamAppNameMapMemory(data.names)
+	setSteamAppNameMapMemory(catalog)
 
 	raw, err := json.Marshal(benchStoreFile{Version: ownedgames.Version, Entries: data.accounts})
 	if err != nil {
@@ -207,7 +208,7 @@ func useOwnedGamesBenchRoot(b *testing.B, data *ownedGamesBenchData, installed f
 // join, one app name map clone and the final sort.
 func BenchmarkGetOwnedGamesList(b *testing.B) {
 	data := newOwnedGamesBenchData()
-	useOwnedGamesBenchRoot(b, data, func(map[string]string, map[string]string) []InstalledGameInfo { return data.installed })
+	useOwnedGamesBenchRoot(b, data, func(*appNameCatalog, map[string]string) []InstalledGameInfo { return data.installed })
 	svc := NewSteamService()
 	b.ReportMetric(float64(data.union), "ownedApps")
 	b.ResetTimer()
@@ -234,7 +235,7 @@ func BenchmarkGetOwnedGamesListWithInstalledBuild(b *testing.B) {
 	for _, game := range data.installed {
 		ids = append(ids, game.AppID)
 	}
-	useOwnedGamesBenchRoot(b, data, func(names, local map[string]string) []InstalledGameInfo {
+	useOwnedGamesBenchRoot(b, data, func(names *appNameCatalog, local map[string]string) []InstalledGameInfo {
 		list := make([]InstalledGameInfo, 0, len(ids))
 		for _, id := range ids {
 			nm := resolveAppName(names, local, id)
@@ -257,7 +258,7 @@ func BenchmarkGetOwnedGamesListWithInstalledBuild(b *testing.B) {
 
 func BenchmarkOwnedGamesStoreLoad(b *testing.B) {
 	data := newOwnedGamesBenchData()
-	useOwnedGamesBenchRoot(b, data, func(map[string]string, map[string]string) []InstalledGameInfo { return data.installed })
+	useOwnedGamesBenchRoot(b, data, func(*appNameCatalog, map[string]string) []InstalledGameInfo { return data.installed })
 	b.ResetTimer()
 	b.ReportAllocs()
 	for b.Loop() {
@@ -273,7 +274,7 @@ func BenchmarkOwnedGamesStoreLoad(b *testing.B) {
 
 func BenchmarkOwnedGamesEnsureAppNameMap(b *testing.B) {
 	data := newOwnedGamesBenchData()
-	useOwnedGamesBenchRoot(b, data, func(map[string]string, map[string]string) []InstalledGameInfo { return data.installed })
+	useOwnedGamesBenchRoot(b, data, func(*appNameCatalog, map[string]string) []InstalledGameInfo { return data.installed })
 	ctx := context.Background()
 	b.ResetTimer()
 	b.ReportAllocs()
@@ -282,15 +283,15 @@ func BenchmarkOwnedGamesEnsureAppNameMap(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		if len(m) != len(data.names) {
-			b.Fatalf("names = %d", len(m))
+		if m.len() != len(data.names) {
+			b.Fatalf("names = %d", m.len())
 		}
 	}
 }
 
 func BenchmarkOwnedGamesAppNameMapLoadFromDisk(b *testing.B) {
 	data := newOwnedGamesBenchData()
-	useOwnedGamesBenchRoot(b, data, func(map[string]string, map[string]string) []InstalledGameInfo { return data.installed })
+	useOwnedGamesBenchRoot(b, data, func(*appNameCatalog, map[string]string) []InstalledGameInfo { return data.installed })
 	b.ResetTimer()
 	b.ReportAllocs()
 	for b.Loop() {
@@ -298,8 +299,8 @@ func BenchmarkOwnedGamesAppNameMapLoadFromDisk(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		if len(m) != len(data.names) {
-			b.Fatalf("names = %d", len(m))
+		if m.len() != len(data.names) {
+			b.Fatalf("names = %d", m.len())
 		}
 	}
 }
@@ -397,6 +398,7 @@ func benchOwners(data *ownedGamesBenchData) map[string][]string {
 func BenchmarkOwnedGamesBuildDTOs(b *testing.B) {
 	data := newOwnedGamesBenchData()
 	owners := benchOwners(data)
+	names := newAppNameCatalog(data.names)
 	b.ResetTimer()
 	b.ReportAllocs()
 	for b.Loop() {
@@ -405,7 +407,7 @@ func BenchmarkOwnedGamesBuildDTOs(b *testing.B) {
 			sort.Strings(ids)
 			list = append(list, OwnedGameDTO{
 				AppID:   appID,
-				Name:    ownedGameName(data.names, nil, appID),
+				Name:    ownedGameName(names, nil, appID),
 				IconURL: GameIconURL(appID),
 				Owners:  ids,
 			})
@@ -437,9 +439,10 @@ func BenchmarkOwnedGamesIconURL(b *testing.B) {
 
 func benchDTOList(data *ownedGamesBenchData) []OwnedGameDTO {
 	owners := benchOwners(data)
+	names := newAppNameCatalog(data.names)
 	list := make([]OwnedGameDTO, 0, len(owners)+len(data.installed))
 	for appID, ids := range owners {
-		list = append(list, OwnedGameDTO{AppID: appID, Name: ownedGameName(data.names, nil, appID), Owners: ids})
+		list = append(list, OwnedGameDTO{AppID: appID, Name: ownedGameName(names, nil, appID), Owners: ids})
 	}
 	for _, installed := range data.installed {
 		if _, owned := owners[installed.AppID]; owned {

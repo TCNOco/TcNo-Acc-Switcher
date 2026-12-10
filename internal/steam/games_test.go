@@ -81,14 +81,14 @@ func TestGetSteamAppNameMapCachedLoadsMemory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got["730"] != "Counter-Strike 2" {
-		t.Fatalf("cached map mismatch: %q", got["730"])
+	if got.name("730") != "Counter-Strike 2" {
+		t.Fatalf("cached map mismatch: %q", got.name("730"))
 	}
 
 	steamAppNameMapMu.RLock()
 	mem := steamAppNameMapMem
 	steamAppNameMapMu.RUnlock()
-	if mem["730"] != "Counter-Strike 2" {
+	if mem.name("730") != "Counter-Strike 2" {
 		t.Fatalf("memory cache was not populated")
 	}
 }
@@ -136,10 +136,10 @@ func TestNamedInstalledGamesPrefersManifestName(t *testing.T) {
 		"730":    "",                          // no manifest name; map answers
 		"584210": "",                          // neither source knows it
 	}
-	names := map[string]string{
+	names := newAppNameCatalog(map[string]string{
 		"271590": "Grand Theft Auto V",
 		"730":    "Counter-Strike 2",
-	}
+	})
 
 	got := map[string]string{}
 	for _, g := range namedInstalledGames(installed, names, nil) {

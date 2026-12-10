@@ -54,12 +54,12 @@ func TestDecodeCompactAppArrayRoundTrip(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{"10": "Ten", "440": "Team Fortress 2", "730": "Counter-Strike 2", "100000": ""}
-	if len(m) != len(want) {
-		t.Fatalf("got %d entries, want %d", len(m), len(want))
+	if m.len() != len(want) {
+		t.Fatalf("got %d entries, want %d", m.len(), len(want))
 	}
 	for id, name := range want {
-		if m[id] != name {
-			t.Fatalf("id %s: got %q, want %q", id, m[id], name)
+		if m.name(id) != name {
+			t.Fatalf("id %s: got %q, want %q", id, m.name(id), name)
 		}
 	}
 }
@@ -140,7 +140,7 @@ func TestDecodeCompactAppArrayRejects(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			m, err := decodeCompactAppArray(tc.raw)
 			if err == nil {
-				t.Fatalf("expected error, got %d entries", len(m))
+				t.Fatalf("expected error, got %d entries", m.len())
 			}
 			if !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error %q does not mention %q", err, tc.want)
@@ -213,8 +213,8 @@ func TestDownloadAppNameMapFallsBackToJSONMirror(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if m["730"] != "Counter-Strike 2" {
-				t.Fatalf("unexpected name from the JSON mirror: %q", m["730"])
+			if m.name("730") != "Counter-Strike 2" {
+				t.Fatalf("unexpected name from the JSON mirror: %q", m.name("730"))
 			}
 		})
 	}
@@ -250,8 +250,8 @@ func TestDownloadAppNameMapPrefersCompact(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m["440"] != "Team Fortress 2" {
-		t.Fatalf("unexpected name from compact source: %q", m["440"])
+	if m.name("440") != "Team Fortress 2" {
+		t.Fatalf("unexpected name from compact source: %q", m.name("440"))
 	}
 }
 

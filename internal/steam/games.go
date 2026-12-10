@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -139,22 +138,27 @@ func appIdsUserPath() (string, error) {
 	return filepath.Join(base, "AppIdsUser.json"), nil
 }
 
-func loadAppNameMapFromDisk() (map[string]string, error) {
+func loadAppNameMapFromDisk() (*appNameCatalog, error) {
 	p, err := appIdsUserPath()
 	if err != nil {
 		return nil, err
 	}
-	b, err := os.ReadFile(p)
+	f, err := os.Open(p)
 	if err != nil {
 		if os.IsNotExist(err) {
-			return map[string]string{}, nil
+			return &appNameCatalog{}, nil
 		}
 		return nil, err
 	}
-	return parseAppNameMapJSON(b)
+	defer f.Close()
+	var size int
+	if st, err := f.Stat(); err == nil {
+		size = int(st.Size())
+	}
+	return checkedAppNameCatalog(decodeAppNameCatalogJSON(f, size))
 }
 
-func saveAppNameMapToDisk(m map[string]string) error {
+func saveAppNameMapToDisk(c *appNameCatalog) error {
 	p, err := appIdsUserPath()
 	if err != nil {
 		return err
@@ -162,11 +166,7 @@ func saveAppNameMapToDisk(m map[string]string) error {
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
-	b, err := json.MarshalIndent(m, "", "  ")
-	if err != nil {
-		return err
-	}
-	return fsutil.WriteFileAtomic(p, b, 0o644)
+	return fsutil.WriteFileAtomic(p, appendAppNameCatalogJSON(nil, c), 0o644)
 }
 
 const (
@@ -200,7 +200,7 @@ const (
 type steamAppNameMapFormat struct {
 	name     string
 	maxBytes int
-	parse    func([]byte) (map[string]string, error)
+	parse    func([]byte) (*appNameCatalog, error)
 }
 
 var (
@@ -242,32 +242,23 @@ func (c steamAppNameMapCodec) accept() string {
 
 var (
 	steamAppNameMapMu         sync.RWMutex
-	steamAppNameMapMem        map[string]string
+	steamAppNameMapMem        *appNameCatalog
 	steamAppNameMapRefreshMu  sync.Mutex
 	steamAppNameMapRefreshing bool
 )
 
-func steamAppNameMapLooksValid(m map[string]string) bool {
-	if len(m) == 0 {
-		return false
-	}
-	for id, name := range m {
-		if strings.TrimSpace(id) != "" && strings.TrimSpace(name) != "" {
-			return true
-		}
-	}
-	return false
+func parseAppNameMapJSON(raw []byte) (*appNameCatalog, error) {
+	return checkedAppNameCatalog(decodeAppNameCatalogJSON(bytes.NewReader(raw), len(raw)))
 }
 
-func parseAppNameMapJSON(raw []byte) (map[string]string, error) {
-	var m map[string]string
-	if err := json.Unmarshal(raw, &m); err != nil {
+func checkedAppNameCatalog(c *appNameCatalog, err error) (*appNameCatalog, error) {
+	if err != nil {
 		return nil, err
 	}
-	if !steamAppNameMapLooksValid(m) {
+	if !c.looksValid() {
 		return nil, fmt.Errorf("steam app name map invalid")
 	}
-	return m, nil
+	return c, nil
 }
 
 func steamAppNameMapCacheModTime() (time.Time, bool) {
@@ -298,19 +289,18 @@ func steamAppNameMapCacheAge() (time.Duration, bool) {
 	return time.Since(mt), true
 }
 
-// setSteamAppNameMapMemory publishes m as the in-memory catalogue. It takes
-// ownership: callers must not mutate m after publishing.
-func setSteamAppNameMapMemory(m map[string]string) {
+// setSteamAppNameMapMemory publishes c as the in-memory catalogue.
+func setSteamAppNameMapMemory(c *appNameCatalog) {
 	steamAppNameMapMu.Lock()
-	steamAppNameMapMem = m
+	steamAppNameMapMem = c
 	steamAppNameMapMu.Unlock()
 }
 
-// getSteamAppNameMapCached returns the Steam app catalogue. The result is
-// read-only and shared - do not write to it.
-func getSteamAppNameMapCached() (map[string]string, error) {
+// getSteamAppNameMapCached returns the Steam app catalogue, which is immutable
+// and shared.
+func getSteamAppNameMapCached() (*appNameCatalog, error) {
 	steamAppNameMapMu.RLock()
-	if steamAppNameMapLooksValid(steamAppNameMapMem) {
+	if steamAppNameMapMem.looksValid() {
 		m := steamAppNameMapMem
 		steamAppNameMapMu.RUnlock()
 		return m, nil
@@ -321,7 +311,7 @@ func getSteamAppNameMapCached() (map[string]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !steamAppNameMapLooksValid(m) {
+	if !m.looksValid() {
 		return nil, fmt.Errorf("steam app name map cache invalid")
 	}
 	setSteamAppNameMapMemory(m)
@@ -381,7 +371,7 @@ func downloadAndStoreAppNameMap(ctx context.Context, reason string) error {
 			slog.String("reason", reason),
 			slog.String("source", source.url),
 			slog.String("format", source.format.name),
-			slog.Int("entries", len(names)),
+			slog.Int("entries", names.len()),
 			slog.Int("payloadBytes", len(raw)),
 			slog.String("cachePath", cachePath),
 		}
@@ -563,7 +553,7 @@ func fetchSteamAppNameMapRaw(ctx context.Context, source steamAppNameMapSource) 
 	return body, nil
 }
 
-func ensureAppNameMap(ctx context.Context) (map[string]string, error) {
+func ensureAppNameMap(ctx context.Context) (*appNameCatalog, error) {
 	if m, err := getSteamAppNameMapCached(); err == nil {
 		if !appclient.IsOfflineMode() && steamAppNameMapCacheExpired() {
 			tryStartAppNameMapRefresh("on-demand-stale")
@@ -589,8 +579,8 @@ func ensureAppNameMap(ctx context.Context) (map[string]string, error) {
 
 // resolveAppName is the shared fallback chain for an app with no manifest name:
 // catalogue map, then the Steam client's appinfo cache, then the bare id.
-func resolveAppName(names, local map[string]string, appID string) string {
-	if nm := strings.TrimSpace(names[appID]); nm != "" {
+func resolveAppName(names *appNameCatalog, local map[string]string, appID string) string {
+	if nm := strings.TrimSpace(names.name(appID)); nm != "" {
 		return nm
 	}
 	if nm := strings.TrimSpace(local[appID]); nm != "" {
@@ -605,7 +595,7 @@ func BuildInstalledGamesList(ctx context.Context, steamRoot string) []InstalledG
 
 	names, err := ensureAppNameMap(ctx)
 	if err != nil {
-		names = map[string]string{}
+		names = nil
 	}
 	return namedInstalledGames(installed, names, appInfoNamesFn())
 }
@@ -614,7 +604,7 @@ func BuildInstalledGamesList(ctx context.Context, steamRoot string) []InstalledG
 // already holds the name map. The catalogue is ~180k entries, several megabytes,
 // so a screen that needs names twice resolves it once and threads the map through
 // instead. The appinfo cache is threaded for the same reason.
-func buildInstalledGamesListWithNames(steamRoot string, names, local map[string]string) []InstalledGameInfo {
+func buildInstalledGamesListWithNames(steamRoot string, names *appNameCatalog, local map[string]string) []InstalledGameInfo {
 	return namedInstalledGames(installedAppIDs(steamRoot), names, local)
 }
 
@@ -625,7 +615,7 @@ func buildInstalledGamesListWithNames(steamRoot string, names, local map[string]
 // next, then the client's appinfo cache as the straggler net, and only then the id.
 // ownedGameName applies the same order minus the manifest, which exists only for an
 // app that is installed, so both halves of the games list read alike.
-func namedInstalledGames(installed map[string]string, names, local map[string]string) []InstalledGameInfo {
+func namedInstalledGames(installed map[string]string, names *appNameCatalog, local map[string]string) []InstalledGameInfo {
 	var list []InstalledGameInfo
 	for id, manifestName := range installed {
 		nm := strings.TrimSpace(manifestName)
