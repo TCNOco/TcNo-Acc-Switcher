@@ -168,6 +168,10 @@ func (p *PlatformService) startupSnapshot(withCounts bool) (PlatformStartup, err
 		if err := saveSettingsAtomic(exeDir, settings); err != nil {
 			return PlatformStartup{}, err
 		}
+	} else if p.adoptNewPlatforms(&settings, raw, names) {
+		if err := saveSettingsAtomic(exeDir, settings); err != nil {
+			return PlatformStartup{}, err
+		}
 	}
 	disabled := sliceToSet(settings.DisabledPlatforms)
 	home := computeHomeOrder(names, disabled, settings.PlatformOrder)

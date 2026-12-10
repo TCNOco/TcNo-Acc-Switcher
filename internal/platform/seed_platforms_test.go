@@ -74,3 +74,62 @@ func TestSeedDisabledPlatformsForFirstLaunch_optOutDoesNotSuppressSteamFallback(
 		t.Fatalf("DisabledByDefault platform survived the fallback: %v", settings.DisabledPlatforms)
 	}
 }
+
+func TestAdoptNewPlatforms_newCatalogEntriesGetTheirDefault(t *testing.T) {
+	setTestAppData(t)
+	raw := catalogJSON(t, map[string]map[string]any{
+		"Chosen":    {"ExeLocationDefault": filepath.Join(t.TempDir(), "tcnotestchosen.exe")},
+		"Installed": {"ExeLocationDefault": existingExe(t, "tcnotestinstalled.exe")},
+		"OptOut":    {"ExeLocationDefault": existingExe(t, "tcnotestoptout2.exe"), "DisabledByDefault": true},
+		"Missing":   {"ExeLocationDefault": filepath.Join(t.TempDir(), "tcnotestmissing2.exe")},
+	})
+	settings := defaultSettings()
+	settings.KnownPlatforms = []string{"Chosen"} // enabled by the user although not installed
+
+	if !(&PlatformService{}).adoptNewPlatforms(&settings, raw, []string{"Chosen", "Installed", "Missing", "OptOut"}) {
+		t.Fatal("new platforms were not adopted")
+	}
+	if want := []string{"Missing", "OptOut"}; !slices.Equal(settings.DisabledPlatforms, want) {
+		t.Fatalf("disabled = %v, want %v", settings.DisabledPlatforms, want)
+	}
+	if want := []string{"Chosen", "Installed", "Missing", "OptOut"}; !slices.Equal(settings.KnownPlatforms, want) {
+		t.Fatalf("known = %v, want %v", settings.KnownPlatforms, want)
+	}
+	if (&PlatformService{}).adoptNewPlatforms(&settings, raw, []string{"Chosen", "Installed", "Missing", "OptOut"}) {
+		t.Fatal("a second pass with nothing new changed settings")
+	}
+}
+
+// Settings written before KnownPlatforms record choices only through the
+// disabled list and the saved order; anything else was enabled by omission.
+func TestAdoptNewPlatforms_upgradesSettingsWithoutKnownList(t *testing.T) {
+	setTestAppData(t)
+	raw := catalogJSON(t, map[string]map[string]any{
+		"Off":     {"ExeLocationDefault": existingExe(t, "tcnotestoff.exe")},
+		"Ordered": {"ExeLocationDefault": filepath.Join(t.TempDir(), "tcnotestordered.exe"), "DisabledByDefault": true},
+		"Added":   {"ExeLocationDefault": existingExe(t, "tcnotestadded.exe"), "DisabledByDefault": true},
+	})
+	settings := defaultSettings()
+	settings.DisabledPlatforms = []string{"Off"}
+	settings.PlatformOrder = []string{"Ordered"}
+
+	if !(&PlatformService{}).adoptNewPlatforms(&settings, raw, []string{"Added", "Off", "Ordered"}) {
+		t.Fatal("settings without a known list were not upgraded")
+	}
+	if want := []string{"Added", "Off"}; !slices.Equal(settings.DisabledPlatforms, want) {
+		t.Fatalf("disabled = %v, want %v (the user's own choices must stand)", settings.DisabledPlatforms, want)
+	}
+	if want := []string{"Added", "Off", "Ordered"}; !slices.Equal(settings.KnownPlatforms, want) {
+		t.Fatalf("known = %v, want %v", settings.KnownPlatforms, want)
+	}
+}
+
+func TestSeedDisabledPlatformsForFirstLaunch_recordsKnownPlatforms(t *testing.T) {
+	setTestAppData(t)
+	raw := catalogJSON(t, map[string]map[string]any{"Steam": {}, "Other": {}})
+	settings := defaultSettings()
+	(&PlatformService{}).seedDisabledPlatformsForFirstLaunch(&settings, raw, []string{"Other", "Steam"})
+	if want := []string{"Other", "Steam"}; !slices.Equal(settings.KnownPlatforms, want) {
+		t.Fatalf("known = %v, want %v", settings.KnownPlatforms, want)
+	}
+}

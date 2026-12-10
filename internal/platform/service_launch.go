@@ -292,11 +292,7 @@ func (p *PlatformService) seedDisabledPlatformsForFirstLaunch(settings *AppSetti
 		// Opt-out platforms never count as found: a machine with only these
 		// installed has detected nothing worth seeding, so the Steam fallback
 		// below should still fire rather than leaving the home screen empty.
-		if _, skip := optOut[platformName]; skip {
-			disabled[platformName] = struct{}{}
-			continue
-		}
-		if p.platformDetected(settings, raw, platformName) {
+		if p.platformOnByDefault(settings, raw, optOut, platformName) {
 			foundCount++
 			continue
 		}
@@ -312,6 +308,51 @@ func (p *PlatformService) seedDisabledPlatformsForFirstLaunch(settings *AppSetti
 		}
 	}
 	settings.DisabledPlatforms = setToSortedSlice(disabled)
+	settings.KnownPlatforms = setToSortedSlice(sliceToSet(names))
+}
+
+// adoptNewPlatforms gives catalog platforms this install has not seen before the
+// same default as a first launch: on only if installed and not DisabledByDefault.
+// It reports whether settings changed.
+func (p *PlatformService) adoptNewPlatforms(settings *AppSettings, raw []byte, names []string) bool {
+	if settings == nil {
+		return false
+	}
+	known := sliceToSet(settings.KnownPlatforms)
+	if settings.KnownPlatforms == nil {
+		// Settings from before KnownPlatforms: the user's choices cover what the
+		// disabled list and the saved order name, and nothing else.
+		known = sliceToSet(settings.DisabledPlatforms)
+		for name := range sliceToSet(settings.PlatformOrder) {
+			known[name] = struct{}{}
+		}
+	}
+	optOut := disabledByDefaultPlatforms(raw)
+	disabled := sliceToSet(settings.DisabledPlatforms)
+	changed := settings.KnownPlatforms == nil
+	for _, name := range names {
+		if _, ok := known[name]; ok {
+			continue
+		}
+		changed = true
+		known[name] = struct{}{}
+		if !p.platformOnByDefault(settings, raw, optOut, name) {
+			disabled[name] = struct{}{}
+		}
+	}
+	if !changed {
+		return false
+	}
+	settings.DisabledPlatforms = setToSortedSlice(disabled)
+	settings.KnownPlatforms = setToSortedSlice(known)
+	return true
+}
+
+func (p *PlatformService) platformOnByDefault(settings *AppSettings, raw []byte, optOut map[string]struct{}, platformName string) bool {
+	if _, skip := optOut[platformName]; skip {
+		return false
+	}
+	return p.platformDetected(settings, raw, platformName)
 }
 
 func (p *PlatformService) platformDetected(settings *AppSettings, raw []byte, platformName string) bool {

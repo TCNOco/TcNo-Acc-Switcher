@@ -41,6 +41,11 @@ type AppSettings struct {
 
 	DisabledPlatforms []string `json:"disabledPlatforms"`
 
+	// KnownPlatforms are the catalog platforms the enabled set already accounts
+	// for. One missing here is new to this install and gets its default state
+	// rather than counting as enabled because DisabledPlatforms does not list it.
+	KnownPlatforms []string `json:"knownPlatforms,omitempty"`
+
 	PlatformExePaths map[string]string `json:"platformExePaths,omitempty"`
 
 	PlatformsJSONPath string `json:"platformsJsonPath,omitempty"`
