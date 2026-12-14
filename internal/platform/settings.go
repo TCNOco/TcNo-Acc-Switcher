@@ -126,6 +126,11 @@ type AppSettings struct {
 	// Stored without omitempty so an explicit opt-out survives a restart.
 	StatsShare bool `json:"statsShare"`
 
+	// InstallerOptionsID is the last installer options file applied to these
+	// settings, so each install's choices are applied once and can be changed
+	// in the app afterwards.
+	InstallerOptionsID string `json:"installerOptionsId,omitempty"`
+
 	// CrashReportAutoSubmit uploads pending crash dumps on launch without prompting.
 	// Stored without omitempty so false round-trips: omitted key plus normalize defaults would otherwise force true on load.
 	CrashReportAutoSubmit bool `json:"crashReportAutoSubmit"`

@@ -322,6 +322,56 @@ Function CleanLegacyInstall
 FunctionEnd
 
 ;--------------------------------
+;Options page hand-over
+;
+;Records the options page for the app, which applies it once per user on their
+;next launch (internal/platform/installer_options.go). It sits beside the exe
+;because the installer is elevated, possibly as somebody other than the person
+;who runs the app, so no per-user folder is reliably the right one. The app may
+;not be able to delete it either, hence the id: each user's settings remember
+;the last one applied.
+;
+;Only choices that differ from the app's defaults are recorded. Boxes left as
+;they were must not undo what an existing user has since set in the app.
+
+!define INSTALLER_OPTIONS_FILE "installer-options.json"
+
+Function WriteInstallerOptions
+  ;Earlier installers left these where the app never looked.
+  Delete "$AppData\${SM_Folder}\SendAnonymousStats.yes"
+  Delete "$AppData\${SM_Folder}\SendAnonymousStats.no"
+  Delete "$AppData\${SM_Folder}\OfflineMode.yes"
+  Delete "$AppData\${SM_Folder}\OfflineMode.no"
+  RMDir "$AppData\${SM_Folder}"
+
+  ;Empty means the page was never shown, as in a silent (/S) install: nobody
+  ;chose anything, so leave any earlier choice alone.
+  ${If} $CheckStatsState == ""
+    Return
+  ${EndIf}
+
+  Delete "$INSTDIR\${INSTALLER_OPTIONS_FILE}"
+
+  StrCpy $2 "false"
+  ${If} $CheckStatsState == ${BST_UNCHECKED}
+    StrCpy $2 "true"
+  ${EndIf}
+  StrCpy $3 "false"
+  ${If} $CheckOfflineModeState == ${BST_CHECKED}
+    StrCpy $3 "true"
+  ${EndIf}
+  ${If} $2 == "false"
+  ${AndIf} $3 == "false"
+    Return
+  ${EndIf}
+
+  System::Call 'ole32::CoCreateGuid(g .r0)'
+  FileOpen $1 "$INSTDIR\${INSTALLER_OPTIONS_FILE}" w
+  FileWrite $1 '{"id":"$0","disableStats":$2,"offlineMode":$3}'
+  FileClose $1
+FunctionEnd
+
+;--------------------------------
 ;Installer Sections
 
 Section "Start Menu shortcuts" Shortcuts_StartMenu
@@ -394,26 +444,7 @@ Section "Main files" InstSec
   WriteRegStr HKCR "tcno" "URL Protocol" ""
   WriteRegStr HKCR "tcno\Shell\Open\Command\" "" `"$INSTDIR\${PRODUCT_EXECUTABLE}" "%1"`
 
-  CreateDirectory "$AppData\${SM_Folder}"
-  Delete "$AppData\${SM_Folder}\SendAnonymousStats.yes"
-  Delete "$AppData\${SM_Folder}\SendAnonymousStats.no"
-  ${If} $CheckStatsState <> 0
-    FileOpen $1 "$AppData\${SM_Folder}\SendAnonymousStats.yes" w
-    FileClose $1
-  ${Else}
-    FileOpen $1 "$AppData\${SM_Folder}\SendAnonymousStats.no" w
-    FileClose $1
-  ${EndIf}
-
-  Delete "$AppData\${SM_Folder}\OfflineMode.yes"
-  Delete "$AppData\${SM_Folder}\OfflineMode.no"
-  ${If} $CheckOfflineModeState <> 0
-    FileOpen $1 "$AppData\${SM_Folder}\OfflineMode.yes" w
-    FileClose $1
-  ${Else}
-    FileOpen $1 "$AppData\${SM_Folder}\OfflineMode.no" w
-    FileClose $1
-  ${EndIf}
+  Call WriteInstallerOptions
 SectionEnd
 
 ;--------------------------------

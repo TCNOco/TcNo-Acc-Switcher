@@ -182,6 +182,8 @@ func containsNormalizedAlias(values map[string]struct{}, aliases []string) bool 
 	return false
 }
 
+// applyStatsInstallerPreference honours the markers the C# release's installer
+// left in %AppData%. The current installer uses [applyInstallerOptions].
 func applyStatsInstallerPreference(settings *AppSettings) (bool, error) {
 	dir, err := DefaultUserDataDir()
 	if err != nil {
