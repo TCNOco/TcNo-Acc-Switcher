@@ -75,6 +75,6 @@ jobs:
           if ([string]::IsNullOrWhiteSpace($env:WINGET_CREATE_GITHUB_TOKEN)) {
             throw "Missing WINGET_CREATE_GITHUB_TOKEN. Add it to the 'winget' environment secrets."
           }
-          $title = "New version: TechNobo.TcNoAccountSwitcher version $($env:TAG.Substring(1))"
+          $title = "New version: TCNOco.TcNoAccountSwitcher version $($env:TAG.Substring(1))"
           & "$env:RUNNER_TEMP\wingetcreate.exe" submit --prtitle $title --no-open winget-out
           if ($LASTEXITCODE -ne 0) { throw "wingetcreate submit failed with exit code $LASTEXITCODE." }

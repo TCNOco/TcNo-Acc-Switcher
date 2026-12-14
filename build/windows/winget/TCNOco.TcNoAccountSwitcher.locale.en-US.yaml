@@ -1,9 +1,9 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.28.0.schema.json
 
-PackageIdentifier: TechNobo.TcNoAccountSwitcher
+PackageIdentifier: TCNOco.TcNoAccountSwitcher
 PackageVersion: __APP_VERSION__
 PackageLocale: en-US
-Publisher: TechNobo
+Publisher: TCNOco
 PublisherUrl: https://github.com/TCNOco
 PublisherSupportUrl: https://github.com/TCNOco/TcNo-Acc-Switcher/issues
 PackageName: TcNo Account Switcher

@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.28.0.schema.json
 
-PackageIdentifier: TechNobo.TcNoAccountSwitcher
+PackageIdentifier: TCNOco.TcNoAccountSwitcher
 PackageVersion: __APP_VERSION__
 InstallerLocale: en-US
 InstallerType: nullsoft
