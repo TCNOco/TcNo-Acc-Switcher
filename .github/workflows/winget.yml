@@ -1,0 +1,80 @@
+name: Winget
+
+# Opens a PR on microsoft/winget-pkgs once a full release is published, like chocolatey.yml.
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, e.g. v4.0.10
+        required: true
+      submit:
+        description: Also open the PR on winget-pkgs (otherwise only write the manifests)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: winget
+  cancel-in-progress: false
+
+jobs:
+  submit:
+    name: Write and submit manifests
+    if: github.repository == 'TCNOco/TcNo-Acc-Switcher'
+    runs-on: windows-2022
+    timeout-minutes: 15
+    environment: winget
+    env:
+      WINGETCREATE_VERSION: v1.28.1.0
+      WINGETCREATE_SHA256: 63d980ba79e97042395bd6eb5992c2db9e01e9e7a8a22958a95c288f27310413
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Write manifests
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: .\other\winget-release.ps1 -Tag $env:TAG -OutputDirectory winget-out
+
+      - name: Upload manifests
+        uses: actions/upload-artifact@v7
+        with:
+          name: winget-manifests
+          path: winget-out
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Install wingetcreate
+        shell: pwsh
+        run: |
+          $exe = Join-Path $env:RUNNER_TEMP 'wingetcreate.exe'
+          Invoke-WebRequest "https://github.com/microsoft/winget-create/releases/download/$env:WINGETCREATE_VERSION/wingetcreate.exe" -OutFile $exe
+          $hash = (Get-FileHash $exe -Algorithm SHA256).Hash
+          if ($hash -ne $env:WINGETCREATE_SHA256) { throw "wingetcreate.exe hash is $hash, expected $env:WINGETCREATE_SHA256." }
+          & $exe info
+          if ($LASTEXITCODE -ne 0) { throw "wingetcreate does not run here: exit code $LASTEXITCODE." }
+
+      - name: Submit to winget-pkgs
+        if: github.event_name == 'release' || inputs.submit
+        shell: pwsh
+        env:
+          # Classic token with only public_repo, from a bot account that has no access to
+          # this repository. wingetcreate reads it from this variable.
+          WINGET_CREATE_GITHUB_TOKEN: ${{ secrets.WINGET_CREATE_GITHUB_TOKEN }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:WINGET_CREATE_GITHUB_TOKEN)) {
+            throw "Missing WINGET_CREATE_GITHUB_TOKEN. Add it to the 'winget' environment secrets."
+          }
+          $title = "New version: TechNobo.TcNoAccountSwitcher version $($env:TAG.Substring(1))"
+          & "$env:RUNNER_TEMP\wingetcreate.exe" submit --prtitle $title --no-open winget-out
+          if ($LASTEXITCODE -ne 0) { throw "wingetcreate submit failed with exit code $LASTEXITCODE." }
