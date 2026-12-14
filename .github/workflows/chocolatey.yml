@@ -1,0 +1,91 @@
+name: Chocolatey
+
+# release.yml only drafts a release. This runs once that draft is published as a full
+# release, or a pre-release is promoted to one: the package links to the public
+# download, so it cannot be built earlier.
+on:
+  release:
+    types: [released]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, e.g. v4.0.10
+        required: true
+      package-version:
+        description: Override the date version (second release in one day), e.g. 2026.12.11.1
+        required: false
+      push:
+        description: Also push to chocolatey.org (otherwise only build and test)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: chocolatey
+  cancel-in-progress: false
+
+jobs:
+  package:
+    name: Build, test, and push package
+    if: github.repository == 'TCNOco/TcNo-Acc-Switcher'
+    runs-on: windows-2022
+    timeout-minutes: 30
+    environment: chocolatey
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build package
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          PACKAGE_VERSION: ${{ inputs.package-version }}
+        run: .\other\chocolatey-release.ps1 -Tag $env:TAG -PackageVersion $env:PACKAGE_VERSION -OutputDirectory choco-out
+
+      - name: Test install and uninstall
+        shell: pwsh
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          $key = 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\TcNo Account Switcher',
+                 'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\TcNo Account Switcher'
+          $exe = "$env:ProgramFiles\TcNo Account Switcher\TcNo-Acc-Switcher.exe"
+
+          choco install tcno-acc-switcher -y --no-progress --source "$PWD\choco-out;https://community.chocolatey.org/api/v2/"
+          if ($LASTEXITCODE -notin 0, 3010) { throw "choco install failed with exit code $LASTEXITCODE." }
+          if (-not (Test-Path $exe)) { throw "The app was not installed at $exe." }
+          $installed = (Get-ItemProperty $key -ErrorAction SilentlyContinue).DisplayVersion
+          if ($installed -ne $env:TAG.Substring(1)) { throw "Installed version is '$installed', expected $env:TAG." }
+
+          choco uninstall tcno-acc-switcher -y
+          if ($LASTEXITCODE -notin 0, 3010) { throw "choco uninstall failed with exit code $LASTEXITCODE." }
+          # The uninstaller carries on from a temp copy after its process has exited.
+          for ($i = 0; $i -lt 30 -and (Test-Path $exe); $i++) { Start-Sleep 1 }
+          if (Test-Path $exe) { throw 'The app is still installed after choco uninstall.' }
+
+      - name: Upload package
+        uses: actions/upload-artifact@v7
+        with:
+          name: chocolatey-package
+          path: choco-out/*.nupkg
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Push to chocolatey.org
+        if: github.event_name == 'release' || inputs.push
+        shell: pwsh
+        env:
+          CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:CHOCOLATEY_API_KEY)) {
+            throw "Missing CHOCOLATEY_API_KEY. Add it to the 'chocolatey' environment secrets."
+          }
+          $package = Get-Item choco-out\*.nupkg
+          choco push $package.FullName --source https://push.chocolatey.org/ --api-key $env:CHOCOLATEY_API_KEY
+          if ($LASTEXITCODE -ne 0) { throw "choco push failed with exit code $LASTEXITCODE." }

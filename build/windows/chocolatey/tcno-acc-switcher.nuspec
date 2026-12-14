@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Template. other/chocolatey-release.ps1 fills in the __TOKENS__ from a published GitHub release. -->
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>tcno-acc-switcher</id>
+    <version>__PACKAGE_VERSION__</version>
+    <packageSourceUrl>https://github.com/TCNOco/TcNo-Acc-Switcher/tree/master/build/windows/chocolatey</packageSourceUrl>
+    <title>TcNo Account Switcher</title>
+    <authors>TroubleChute (Wesley Pyburn)</authors>
+    <projectUrl>https://github.com/TCNOco/TcNo-Acc-Switcher</projectUrl>
+    <iconUrl>https://cdn.jsdelivr.net/gh/TCNOco/TcNo-Acc-Switcher@__TAG__/other/img/icon/icon256.png</iconUrl>
+    <copyright>TroubleChute (Wesley Pyburn) (C) 2026</copyright>
+    <licenseUrl>https://github.com/TCNOco/TcNo-Acc-Switcher/blob/__TAG__/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>true</requireLicenseAcceptance>
+    <projectSourceUrl>https://github.com/TCNOco/TcNo-Acc-Switcher</projectSourceUrl>
+    <docsUrl>https://github.com/TCNOco/TcNo-Acc-Switcher/wiki</docsUrl>
+    <bugTrackerUrl>https://github.com/TCNOco/TcNo-Acc-Switcher/issues</bugTrackerUrl>
+    <tags>account switcher steam battlenet epic ubisoft riot discord tcno</tags>
+    <summary>A super-fast account switcher for Steam, Battle.net, Epic Games, Origin, Riot, Ubisoft and many others.</summary>
+    <description>A super-fast account switcher for Steam, Battle.net, Epic Games, Origin, Riot, Ubisoft and many others.
+
+This package installs TcNo Account Switcher **__APP_VERSION__**.
+
+Package versions are the date the release was published. Earlier packages used dates too, so this keeps `choco upgrade` working across the change to 4.x version numbers.
+
+## How does it work?
+
+It swaps the files and registry values that point to your last logged in account while the platform is closed. It does not ask for or store your passwords.
+
+Not created for cheating purposes. All it does is change accounts. Use it as you see fit, accepting responsibility.
+
+## Notes
+
+- Requires 64-bit Windows 10 or later.
+- A running copy of the app is closed during install, upgrade and uninstall.
+- Something not working? See the [FAQ](https://github.com/TCNOco/TcNo-Acc-Switcher/wiki/Frequently-Asked-Questions).</description>
+    <releaseNotes>https://github.com/TCNOco/TcNo-Acc-Switcher/releases/tag/__TAG__</releaseNotes>
+    <dependencies>
+      <dependency id="webview2-runtime" version="101.0.1210.53" />
+    </dependencies>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>
