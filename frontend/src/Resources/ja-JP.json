@@ -579,6 +579,7 @@
   "Toast_GameDataRestored": "このアカウントのゲームデータの復元に成功しました。",
   "Toast_NoValidSteamId": "有効なSteam IDが見つかりません。",
   "Toast_FailedUpdateCheck": "更新の確認に失敗しました",
+  "Toast_UpdateInstallFailed": "更新をインストールできませんでした。",
   "Toast_UpdateCheckOffline": "更新サーバーに接続できませんでした。インターネット接続を確認して、もう一度お試しください。",
   "Toast_UpToDate": "最新の状態です！",
   "Toast_StartedGame": "{program} を開始",

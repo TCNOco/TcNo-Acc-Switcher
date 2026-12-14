@@ -302,6 +302,9 @@ func RunGUI(params RunGUIParams) {
 				wailsApp.Logger.Error("updater: init", "error", err)
 			} else {
 				platform.EnableAutoRestartAfterUpdate(wailsApp)
+				if parsed.ResumeUpdate && runtime.GOOS == "windows" && winutil.IsProcessElevated() {
+					platform.ResumeUpdateOnStartup(wailsApp)
+				}
 			}
 		}
 

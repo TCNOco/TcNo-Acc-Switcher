@@ -579,6 +579,7 @@
   "Toast_GameDataRestored": "इस खाते के लिए खेल डेटा को सफलतापूर्वक पुनर्स्थापित किया गया.",
   "Toast_NoValidSteamId": "मान्य Steam ID नहीं मिल सका।",
   "Toast_FailedUpdateCheck": "अपडेट की जांच करने में विफल",
+  "Toast_UpdateInstallFailed": "अपडेट इंस्टॉल नहीं हो सका।",
   "Toast_UpdateCheckOffline": "अपडेट सर्वर तक नहीं पहुँचा जा सका। अपना इंटरनेट कनेक्शन जाँचें और फिर से प्रयास करें।",
   "Toast_UpToDate": "आप अप-टू-डेट हैं!",
   "Toast_StartedGame": "{program} सफलतापूर्वक शुरू हुआ।",

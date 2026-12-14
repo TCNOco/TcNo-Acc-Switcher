@@ -579,6 +579,7 @@
   "Toast_GameDataRestored": "Pomyślnie przywrócono dane gry dla tego konta.",
   "Toast_NoValidSteamId": "Nie można znaleźć prawidłowego Steam ID.",
   "Toast_FailedUpdateCheck": "Nie udało się sprawdzić dostępności aktualizacji",
+  "Toast_UpdateInstallFailed": "Nie udało się zainstalować aktualizacji.",
   "Toast_UpdateCheckOffline": "Nie można połączyć się z serwerem aktualizacji. Sprawdź połączenie z internetem i spróbuj ponownie.",
   "Toast_UpToDate": "Masz najnowszą wersję!",
   "Toast_StartedGame": "Rozpoczęto {program}",

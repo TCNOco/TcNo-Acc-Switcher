@@ -579,6 +579,7 @@
   "Toast_GameDataRestored": "Successfully restored game data fer this account.",
   "Toast_NoValidSteamId": "Unable t' find a valid Steam ID.",
   "Toast_FailedUpdateCheck": "Failed t' check fer updates",
+  "Toast_UpdateInstallFailed": "Couldn't install th' update, arr.",
   "Toast_UpdateCheckOffline": "Couldn't reach the update server. Check yer internet connection and try again, matey.",
   "Toast_UpToDate": "Yer up to date!",
   "Toast_StartedGame": "Sailed {program}",

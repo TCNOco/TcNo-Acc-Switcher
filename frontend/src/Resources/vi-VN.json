@@ -579,6 +579,7 @@
   "Toast_GameDataRestored": "Đã khôi phục thành công dữ liệu trò chơi cho tài khoản này.",
   "Toast_NoValidSteamId": "Không thể tìm thấy Steam ID hợp lệ.",
   "Toast_FailedUpdateCheck": "Không kiểm tra cập nhật được",
+  "Toast_UpdateInstallFailed": "Không thể cài đặt bản cập nhật.",
   "Toast_UpdateCheckOffline": "Không thể kết nối đến máy chủ cập nhật. Hãy kiểm tra kết nối internet và thử lại.",
   "Toast_UpToDate": "Bạn đang dùng phiên bản mới nhất!",
   "Toast_StartedGame": "{program} đã khởi động thành công.",

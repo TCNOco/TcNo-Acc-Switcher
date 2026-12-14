@@ -6,7 +6,19 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"TcNo-Acc-Switcher/internal/platform"
 )
+
+func TestParseResumeUpdate(t *testing.T) {
+	p, err := Parse([]string{platform.ResumeUpdateFlag}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.ResumeUpdate || p.Kind != KindNone || len(p.PassthroughLaunchArgs) != 0 {
+		t.Fatalf("expected an updater GUI launch, got %#v", p)
+	}
+}
 
 func TestParsePassthroughLaunchArgs(t *testing.T) {
 	idx := &PlatformIndex{

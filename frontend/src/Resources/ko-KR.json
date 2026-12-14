@@ -579,6 +579,7 @@
   "Toast_GameDataRestored": "이 계정의 게임 데이터를 성공적으로 복원했습니다.",
   "Toast_NoValidSteamId": "유효한 Steam ID를 찾을 수 없습니다.",
   "Toast_FailedUpdateCheck": "업데이트 확인 실패",
+  "Toast_UpdateInstallFailed": "업데이트를 설치하지 못했습니다.",
   "Toast_UpdateCheckOffline": "업데이트 서버에 연결할 수 없습니다. 인터넷 연결을 확인한 후 다시 시도하세요.",
   "Toast_UpToDate": "최신 버전입니다!",
   "Toast_StartedGame": "{program} 시작됨",

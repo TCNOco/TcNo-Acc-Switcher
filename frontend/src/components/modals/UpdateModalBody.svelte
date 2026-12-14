@@ -21,7 +21,7 @@
     } catch (e) {
       pushToast({
         type: "error",
-        message: formatToastWithError($t("Toast_SaveFailed"), e),
+        message: formatToastWithError($t("Toast_UpdateInstallFailed"), e),
         duration: 8000,
       });
     } finally {

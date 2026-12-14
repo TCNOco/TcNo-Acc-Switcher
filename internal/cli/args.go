@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"TcNo-Acc-Switcher/internal/platform"
 )
 
 // Kind describes the primary CLI intent after parsing.
@@ -49,6 +51,7 @@ type Parsed struct {
 	UserDataMoveFrom      string // --userdata-move-from= old path after relocation restart
 	UserDataMoveTo        string // --userdata-move-to= new path after relocation restart
 	StartupToast          string // --toast= i18n key emitted when GUI window is ready
+	ResumeUpdate          bool   // internal elevated updater restart
 	// AllowSteamGuardCapture drops the screen-capture protection on Steam Guard
 	// windows for this run, so they can be recorded or screenshotted. Off unless
 	// asked for: that protection is what keeps codes and trades out of screen
@@ -174,6 +177,8 @@ func parseBoolFlag(p *Parsed, al string) (ok bool, err error) {
 		p.GameModeSwitch = true
 	case "--allow-steamguard-capture", "-allow-steamguard-capture":
 		p.AllowSteamGuardCapture = true
+	case platform.ResumeUpdateFlag:
+		p.ResumeUpdate = true
 	// Internal: the app spawns itself elevated with this to delete the old
 	// C# files from a write-protected install folder. Undocumented in
 	// HelpText, like the --userdata-move-* restart plumbing.

@@ -579,6 +579,7 @@
   "Toast_GameDataRestored": "נתוני המשחק שוחזרו בהצלחה עבור חשבון זה.",
   "Toast_NoValidSteamId": "לא נמצא מזהה Steam תקין.",
   "Toast_FailedUpdateCheck": "בדיקת העדכונים נכשלה",
+  "Toast_UpdateInstallFailed": "התקנת העדכון נכשלה.",
   "Toast_UpdateCheckOffline": "לא ניתן להגיע לשרת העדכונים. בדוק את חיבור האינטרנט ונסה שוב.",
   "Toast_UpToDate": "הגרסה שלך עדכנית!",
   "Toast_StartedGame": "{program} הופעל בהצלחה.",

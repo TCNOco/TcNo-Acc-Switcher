@@ -579,6 +579,7 @@
   "Toast_GameDataRestored": "已成功還原此帳戶的遊戲資料。",
   "Toast_NoValidSteamId": "找不到有效的 Steam ID。",
   "Toast_FailedUpdateCheck": "檢查更新失敗",
+  "Toast_UpdateInstallFailed": "無法安裝更新。",
   "Toast_UpdateCheckOffline": "無法連線至更新伺服器。請檢查網際網路連線後再試一次。",
   "Toast_UpToDate": "你已是最新版本！",
   "Toast_StartedGame": "{program} 已成功啟動。",

@@ -579,6 +579,7 @@
   "Toast_GameDataRestored": "S'han restaurat correctament les dades del joc per a aquest compte.",
   "Toast_NoValidSteamId": "No s'ha pogut trobar un identificador de Steam vàlid.",
   "Toast_FailedUpdateCheck": "No s'han pogut comprovar les actualitzacions",
+  "Toast_UpdateInstallFailed": "No s'ha pogut instal·lar l'actualització.",
   "Toast_UpdateCheckOffline": "No s'ha pogut contactar amb el servidor d'actualitzacions. Comprova la connexió a Internet i torna-ho a provar.",
   "Toast_UpToDate": "Estàs al dia!",
   "Toast_StartedGame": "S'ha iniciat {program}",

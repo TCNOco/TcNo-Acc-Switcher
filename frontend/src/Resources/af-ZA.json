@@ -579,6 +579,7 @@
   "Toast_GameDataRestored": "Speldata vir hierdie rekening is suksesvol teruggestel.",
   "Toast_NoValidSteamId": "Kan nie 'n geldige Steam ID vind nie.",
   "Toast_FailedUpdateCheck": "Kon nie kyk vir opdaterings nie",
+  "Toast_UpdateInstallFailed": "Kon nie die opdatering installeer nie.",
   "Toast_UpdateCheckOffline": "Kon nie die opdateringbediener bereik nie. Gaan jou internetverbinding na en probeer weer.",
   "Toast_UpToDate": "Jy is op datum!",
   "Toast_StartedGame": "Begin {program}",

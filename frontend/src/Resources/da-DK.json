@@ -579,6 +579,7 @@
   "Toast_GameDataRestored": "Gendannede spildata for denne konto.",
   "Toast_NoValidSteamId": "Kan ikke finde et gyldigt Steam-id.",
   "Toast_FailedUpdateCheck": "Kunne ikke tjekke for opdateringer",
+  "Toast_UpdateInstallFailed": "Opdateringen kunne ikke installeres.",
   "Toast_UpdateCheckOffline": "Kunne ikke nå opdateringsserveren. Tjek din internetforbindelse, og prøv igen.",
   "Toast_UpToDate": "Du er opdateret!",
   "Toast_StartedGame": "Startet {program}",

@@ -3,17 +3,20 @@ package platform
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/updater"
 
 	"TcNo-Acc-Switcher/internal/appclient"
 	"TcNo-Acc-Switcher/internal/crashlog"
 	"TcNo-Acc-Switcher/internal/updatecheck"
+	"TcNo-Acc-Switcher/internal/winutil"
 )
 
 var (
@@ -24,6 +27,7 @@ var (
 const (
 	AppUpdateAvailableEvent = "app-update-available"
 	UpdateCheckFailedEvent  = "update-check-failed"
+	ResumeUpdateFlag        = "--tcno-resume-update"
 
 	wailsUpdateCheckTimeout   = 60 * time.Second
 	apiUpdateCheckTimeout     = 15 * time.Second
@@ -112,7 +116,32 @@ func (*PlatformService) CheckForUpdatesAndInstall() error {
 	if s.OfflineMode {
 		return nil
 	}
+	if app.Updater.CurrentVersion() == "" {
+		return updater.ErrNotConfigured
+	}
+	needsElevation, err := winutil.UpdateNeedsElevation()
+	if err != nil {
+		return fmt.Errorf("check update permissions: %w", err)
+	}
+	if needsElevation {
+		if err := winutil.RestartElevated([]string{ResumeUpdateFlag}); err != nil {
+			return fmt.Errorf("restart as administrator: %w", err)
+		}
+		return nil
+	}
 	return app.Updater.CheckAndInstall(app.Context())
+}
+
+// ResumeUpdateOnStartup starts the Wails updater once its windows can open.
+func ResumeUpdateOnStartup(app *application.App) {
+	// The foreground installer owns the startup check for this launch.
+	launchCheckOnce.Do(func() {})
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		defer crashlog.Capture()
+		if err := app.Updater.CheckAndInstall(app.Context()); err != nil {
+			app.Logger.Warn("update: resumed install", "error", err)
+		}
+	})
 }
 
 // EnableAutoRestartAfterUpdate wires Wails updater behaviour after Init:

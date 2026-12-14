@@ -579,6 +579,7 @@
   "Toast_GameDataRestored": "تمت استعادة بيانات اللعبة لهذا الحساب بنجاح.",
   "Toast_NoValidSteamId": "تعذّر العثور على معرف Steam صالح.",
   "Toast_FailedUpdateCheck": "فشل التحقق من وجود تحديثات",
+  "Toast_UpdateInstallFailed": "تعذّر تثبيت التحديث.",
   "Toast_UpdateCheckOffline": "تعذّر الوصول إلى خادم التحديثات. تحقق من اتصالك بالإنترنت وحاول مرة أخرى.",
   "Toast_UpToDate": "أنت على أحدث إصدار!",
   "Toast_StartedGame": "بدأ {program}",

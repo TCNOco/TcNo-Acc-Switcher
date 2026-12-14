@@ -579,6 +579,7 @@
   "Toast_GameDataRestored": "Успешно су обновљени подаци о игри за овај налог.",
   "Toast_NoValidSteamId": "Није могуће пронаћи валидан Steam ИД.",
   "Toast_FailedUpdateCheck": "Провера ажурирања није успела",
+  "Toast_UpdateInstallFailed": "Ажурирање није могло да се инсталира.",
   "Toast_UpdateCheckOffline": "Сервер за ажурирања није доступан. Проверите интернет везу и покушајте поново.",
   "Toast_UpToDate": "Имате најновију верзију!",
   "Toast_StartedGame": "Започето {program}",

@@ -579,6 +579,7 @@
   "Toast_GameDataRestored": "Úspěšně obnovena herní data pro tento účet.",
   "Toast_NoValidSteamId": "Nelze najít platné Steam ID.",
   "Toast_FailedUpdateCheck": "Nepodařilo se zkontrolovat aktualizace",
+  "Toast_UpdateInstallFailed": "Aktualizaci se nepodařilo nainstalovat.",
   "Toast_UpdateCheckOffline": "Nepodařilo se spojit se serverem aktualizací. Zkontrolujte připojení k internetu a zkuste to znovu.",
   "Toast_UpToDate": "Máte aktuální verzi!",
   "Toast_StartedGame": "Spuštěn {program}",

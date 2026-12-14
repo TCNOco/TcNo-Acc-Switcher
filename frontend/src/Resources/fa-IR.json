@@ -579,6 +579,7 @@
   "Toast_GameDataRestored": "داده‌های بازی برای این حساب با موفقیت بازیابی شد.",
   "Toast_NoValidSteamId": "شناسه Steam معتبر پیدا نشد.",
   "Toast_FailedUpdateCheck": "بررسی به‌روزرسانی‌ها انجام نشد",
+  "Toast_UpdateInstallFailed": "به‌روزرسانی نصب نشد.",
   "Toast_UpdateCheckOffline": "اتصال به سرور به‌روزرسانی ممکن نشد. اتصال اینترنت خود را بررسی کرده و دوباره تلاش کنید.",
   "Toast_UpToDate": "شما به‌روز هستید!",
   "Toast_StartedGame": "{program} با موفقیت شروع شد.",
