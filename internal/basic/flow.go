@@ -228,11 +228,13 @@ func saveCurrentAfterKill(deps FlowDeps, accountName string, fc FlowContext) err
 	return queueAutomatedProfileImage(fc.PlatformKey, uid, accountName, fc.Descriptor, fc.Folder)
 }
 
-// saveLoginEntry copies one LoginFiles entry into the account cache: a registry
-// value or key goes into regDump, a JSON_SELECT fragment and a file or folder go
-// under destRoot.
+// saveLoginEntry copies one LoginFiles entry into the account cache: a Windows
+// credential is sealed into its own file, a registry value or key goes into
+// regDump, a JSON_SELECT fragment and a file or folder go under destRoot.
 func saveLoginEntry(fc FlowContext, liveKey, cacheRel, destRoot string, regDump map[string]regDumpEntry) error {
 	switch {
+	case isCRED(liveKey):
+		return saveCredentialLoginEntry(liveKey, cacheRel, destRoot)
 	case isREG(liveKey):
 		return saveRegistryLoginEntry(fc, liveKey, regDump)
 	case isJSONSelect(liveKey):
@@ -613,6 +615,8 @@ func restoreUniqueIDRegistry(fc FlowContext, regDump map[string]regDumpEntry, ta
 // restoreLoginEntry puts one LoginFiles entry back from the account cache.
 func restoreLoginEntry(fc FlowContext, liveKey, cacheRel, srcRoot string, regDump map[string]regDumpEntry) error {
 	switch {
+	case isCRED(liveKey):
+		return restoreCredentialLoginEntry(liveKey, cacheRel, srcRoot)
 	case isREG(liveKey):
 		platform.EmitActionBarStatusI18n("Status_UpdatingRegistry")
 		if e, ok := regDumpLookup(regDump, liveKey); ok {
@@ -746,6 +750,12 @@ func ClearCurrentLogin(deps FlowDeps, fc FlowContext) error {
 	for _, p := range fc.Descriptor.PathListToClear {
 		p = strings.TrimSpace(p)
 		if p == "" {
+			continue
+		}
+		if isCRED(p) {
+			if err := clearCredentialLoginEntry(p); err != nil {
+				return err
+			}
 			continue
 		}
 		if isREG(p) {
