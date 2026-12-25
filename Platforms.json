@@ -844,6 +844,31 @@
       },
       "UniqueIdFile": "%LocalAppData%\\Packages\\5319275A.WhatsAppDesktop_cv1g1gvanyjgm\\LocalState\\TcNoAccSwitcher-ID.instance",
       "UniqueIdMethod": "CREATE_ID_FILE"
+    },
+    "Antigravity": {
+      "Identifiers": [ "agy", "antigravity" ],
+      "ExeLocationDefault": "%LocalAppData%\\Programs\\antigravity\\Antigravity.exe",
+      "GetPathFromShortcutNamed": "Antigravity",
+      "ExesToEnd": [ "Antigravity.exe" ],
+      "PathListToClear": [
+        "CRED:gemini:antigravity",
+        "%AppData%\\Antigravity\\credential-user-scope",
+        "JSON_EMPTY_VALUE::%AppData%\\Antigravity\\app_storage.json::agy\\.onboarding\\.lastLoginUsername"
+      ],
+      "LoginFiles": {
+        "CRED:gemini:antigravity": "antigravity-credential.dpapi",
+        "%AppData%\\Antigravity\\credential-user-scope": "credential-user-scope",
+        "JSON_SELECT::%AppData%\\Antigravity\\app_storage.json::agy\\.onboarding\\.lastLoginUsername": "last-login-username.json"
+      },
+      "AllFilesRequired": false,
+      "DisabledByDefault": true,
+      "ExitBeforeInteract": true,
+      "ExitBeforeSave": true,
+      "Extras": {
+        "ClosingMethod": "TaskKill"
+      },
+      "UniqueIdFile": "CRED_JSON_SELECT::gemini:antigravity::id_token_email",
+      "UniqueIdMethod": "CRED_JSON_SELECT"
     }
   },
   "Platform-WIP": {

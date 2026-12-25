@@ -40,6 +40,10 @@ func ReadUniqueID(platformKey string, d platform.Descriptor, platformFolder stri
 		id, err := uniqueFromProtectedJSONSelect(d, ctx)
 		logUniqueIDResult(platformKey, method, id, err)
 		return id, err
+	case "CRED_JSON_SELECT":
+		id, err := uniqueFromCredentialJSONSelect(d)
+		logUniqueIDResult(platformKey, method, id, err)
+		return id, err
 	case "REGKEY":
 		id, err := uniqueFromRegKey(d)
 		logUniqueIDResult(platformKey, method, id, err)
@@ -120,7 +124,8 @@ func logUniqueIDResult(platformKey, method, id string, err error) {
 		slog.Debug("read unique id failed", "platform", platformKey, "method", method, "err", err)
 		return
 	}
-	if strings.EqualFold(strings.TrimSpace(method), "DPAPI_JSON_SELECT") {
+	if strings.EqualFold(strings.TrimSpace(method), "DPAPI_JSON_SELECT") ||
+		strings.EqualFold(strings.TrimSpace(method), "CRED_JSON_SELECT") {
 		slog.Debug("read unique id success", "platform", platformKey, "method", method)
 		return
 	}

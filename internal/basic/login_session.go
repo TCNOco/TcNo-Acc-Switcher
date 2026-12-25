@@ -41,7 +41,8 @@ func validateRequiredLoginFiles(patterns []string, resolve func(string) string) 
 }
 
 func validateSavedLoginSession(fc FlowContext, accountName, uniqueID string) error {
-	if len(fc.Descriptor.RequiredLoginFiles) == 0 {
+	hasCredentials := hasCredentialLoginEntries(fc.Descriptor)
+	if len(fc.Descriptor.RequiredLoginFiles) == 0 && !hasCredentials {
 		return nil
 	}
 	normalRoot, err := accountCacheDir(fc.PlatformKey, accountName)
@@ -55,6 +56,11 @@ func validateSavedLoginSession(fc FlowContext, accountName, uniqueID string) err
 	defer cleanup()
 	if err := validateSavedLoginFiles(fc, root); err != nil {
 		return fmt.Errorf("saved session for %q is incomplete: %w", accountName, err)
+	}
+	if hasCredentials {
+		if err := validateSavedCredentials(fc.Descriptor, root); err != nil {
+			return fmt.Errorf("saved session for %q cannot be restored: %w", accountName, err)
+		}
 	}
 	return nil
 }
