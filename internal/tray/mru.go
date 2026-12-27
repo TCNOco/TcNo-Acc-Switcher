@@ -61,7 +61,7 @@ func loadUsersUnlocked() (map[string][]TrayUser, error) {
 	if err := json.Unmarshal(data, &raw); err != nil {
 		recovered := recoverMalformedTrayUsers(data)
 		if len(recovered) > 0 {
-			_ = saveUsers(recovered)
+			_ = saveUsersUnlocked(recovered)
 			return recovered, nil
 		}
 		return map[string][]TrayUser{}, nil
@@ -164,6 +164,11 @@ func matchingBracketIndex(s string, open int) int {
 func saveUsers(m map[string][]TrayUser) error {
 	trayUsersMu.Lock()
 	defer trayUsersMu.Unlock()
+	return saveUsersUnlocked(m)
+}
+
+// saveUsersUnlocked requires the caller to hold trayUsersMu.
+func saveUsersUnlocked(m map[string][]TrayUser) error {
 	p, err := trayUsersPath()
 	if err != nil {
 		return err
