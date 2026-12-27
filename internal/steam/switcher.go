@@ -80,15 +80,14 @@ func SwapToAccount(steamID64 string, personaState int, extraLaunchArgs []string)
 	if root == "" {
 		return fmt.Errorf("steam install folder not found")
 	}
-	attempt.Note(map[string]any{"steam_root": root, "steam_process_observed_before": steamIsRunning()})
+	steamRunning := steamIsRunning()
+	attempt.Note(map[string]any{"steam_root": root, "steam_process_observed_before": steamRunning})
 	recordSteamSwitchState(attempt, root, steamID64, false)
 
-	if tr := strings.TrimSpace(steamID64); tr != "" && len(extraLaunchArgs) == 0 {
-		if users, readErr := ParseLoginUsers(LoginUsersPath(root)); readErr == nil {
-			if a := ActiveSessionSteamID64(users); a != "" && strings.EqualFold(strings.TrimSpace(a), tr) {
-				result = "skipped_matching_account_markers"
-				return nil
-			}
+	if users, readErr := ParseLoginUsers(LoginUsersPath(root)); readErr == nil {
+		if alreadyOnSteamAccount(users, steamID64, steamRunning, extraLaunchArgs) {
+			result = "skipped_matching_account_markers"
+			return nil
 		}
 	}
 
@@ -186,6 +185,18 @@ func SwapToAccount(steamID64 string, personaState int, extraLaunchArgs []string)
 	result = "launch_requested_login_unverified"
 	tray.MaybeHideMainWindow()
 	return nil
+}
+
+// alreadyOnSteamAccount reports whether a swap has nothing left to do.
+//
+// The markers in loginusers.vdf outlive the client, so a match alone does not
+// mean the account is open: with Steam closed the swap still has to start it.
+func alreadyOnSteamAccount(users []LoginUser, steamID64 string, steamRunning bool, extraLaunchArgs []string) bool {
+	target := strings.TrimSpace(steamID64)
+	if target == "" || !steamRunning || len(extraLaunchArgs) > 0 {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(ActiveSessionSteamID64(users)), target)
 }
 
 func LaunchSteamOnly(extraLaunchArgs []string) error {
