@@ -5,7 +5,7 @@ vi.mock("../../bindings/TcNo-Acc-Switcher/internal/platform/platformservice.js",
   GetStartup: vi.fn(),
 }));
 
-import { previousPage, route } from "./nav";
+import { navigateBackLikeButton, previousPage, route } from "./nav";
 
 /**
  * These guard the Svelte 5 remount loop: pages set their own route on mount,
@@ -103,5 +103,26 @@ describe("previousPage store", () => {
 
     previousPage.set(null);
     expect(get(previousPage)).toBeNull();
+  });
+});
+
+describe("navigateBackLikeButton", () => {
+  it("leaves the first page even when a forward entry makes history longer", () => {
+    // Single-platform startup lands on the platform page as the first entry.
+    // Settings -> Back leaves a forward entry, so history.length > 1 but there
+    // is nothing behind us; Back must still get the user out.
+    const back = vi.fn();
+    const hist = { length: 3, state: null, back, replaceState: vi.fn(), pushState: vi.fn() };
+    vi.stubGlobal("history", hist);
+    vi.stubGlobal("window", { history: hist, location: { hash: "#/platform/Roblox" } });
+    try {
+      route.set({ page: "platform", platformName: "Roblox" });
+      previousPage.set({ page: "home" });
+      navigateBackLikeButton();
+      expect(back).not.toHaveBeenCalled();
+      expect(get(route)).toEqual({ page: "home" });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
