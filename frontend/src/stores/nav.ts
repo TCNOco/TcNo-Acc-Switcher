@@ -210,10 +210,9 @@ export function navigateBackLikeButton(): void {
     history.back();
     return;
   }
-  if (typeof window !== "undefined" && window.history.length > 1) {
-    history.back();
-    return;
-  }
+  // At the first in-app entry there is nothing to go back to: a forward entry
+  // (e.g. after Settings -> Back) still makes history.length > 1, so
+  // history.back() would do nothing and leave the user stuck on this page.
   const prev = get(previousPage);
   replaceCurrentHistoryRoute(prev ?? { page: "home" });
 }
